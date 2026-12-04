@@ -75,19 +75,31 @@ formats/  readers + writers  ──►  model.BiDoc  ◄──  every module wor
 | Phase | Content | Status |
 |---|---|---|
 | 0 | Model, `.mqxlz` reader/writer, deterministic checks, HTML report, token estimate | **done** |
-| 1 | Alignment operations (merge, split, move text, shift) written back to `.mqxlz` that memoQ accepts; embeddings layer; LLM deep check with proposals | next |
-| 2 | Local web UI editor: accept/reject, manual edits with hotkeys, source/target filters, metadata editing, batch rule presets ("usual suspects": unwanted tags, HTML `&nbsp;` → memoQ nbsp, …) | |
+| 1a | Alignment operations (split, join, synchro/cross link, unlink, insertion, confirm, text edit, formatting) written back to `.mqxlz` exactly as memoQ writes them; local editor with memoQ hotkeys, filters, metadata editing, issues column, first batch rules | **done** |
+| 1b | Embeddings layer; LLM deep check returning proposals that can be accepted or rejected in the editor | next |
+| 2 | More batch rule presets ("usual suspects": unwanted tags, …), accept/reject queue for proposals, editable keymap | |
 | 3 | Re-aligner for broken or extracted text (PDF, DOCX) | |
 | 4 | Converter: TMX, CSV, MD, XLIFF readers and writers, language and metadata options, keep or strip formatting | |
 | 5 | Windows packaging (single exe or Tauri shell), settings, local-model setup | |
 
-## Open items needing memoQ samples
+## How memoQ stores alignment edits (.mqxlz)
 
-To write *structural* corrections back into `.mqxlz`, Alignator must produce
-exactly what memoQ produces for a joined or split link (`firstlabel`,
-`lastlabel`, `splitposlist`, `splitjoinbyuser`). Needed: the fixture file
-after these manual fixes in memoQ, exported again:
+Learnt from the v2 fixture, which was edited by hand in memoQ 12.0:
 
-1. Rows 709 + 710: join the two Czech segments into one link with EN 710.
-2. Rows 739/740: move "Účelem přezkumu je … v tomto procesu." from CS 739 to
-   CS 740.
+| Edit | Stored as |
+|---|---|
+| Auto link | unit with both sides, `mq:type="Auto"`, aligner confidence |
+| Synchro link (Ctrl+L) | unit with both sides, `mq:type="Confirmed"`, `mq:confidence="0"` |
+| Unlinked segment | one-sided unit (other side `<source></source>`, no meta), `mq:type="Auto"`, confidence 0 |
+| Insertion | one-sided unit, `mq:type="CrossLink"`, `mq:crosspair` = **its own** meta id |
+| Cross link (Ctrl+O) | two one-sided units, `mq:type="CrossLink"`, each `mq:crosspair` = the other's meta id |
+| Join (Ctrl+J) | joined text = first + first.endingws + second.startingws + second; new meta id; label range kept |
+| Split (Ctrl+T) | both pieces get new meta ids; the cut position (characters, a tag counts as one) is appended to the first piece's `splitposlist`; whitespace at the cut goes to first.endingws / second.startingws |
+| Unit order | linked pairs in order; between two pairs, all one-sided source units, then all one-sided target units |
+| Any change | units renumbered 1..n; changed units get `mq:modifyingusername` and a new `mq:lastmodificationtime` |
+| "Alignment is finished" | `mq:finished="true"` on `<file>` |
+| memoQ nbsp | the character U+00A0 in the text; `<ph>&lt;mq:ch val="nbsp" /&gt;</ph>` is an nbsp *tag* that came from the HTML |
+
+Open item: memoQ's own markup for bold/italic/underline. For now, Ctrl+B/I/U
+insert `<b>`/`<i>`/`<u>` tag pairs, which suits HTML-based documents. A
+sample exported from memoQ will settle this.

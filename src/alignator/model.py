@@ -43,8 +43,14 @@ class Side:
     """One side (source or target) of an aligned pair."""
 
     tokens: list[Token] = field(default_factory=list)
-    meta: dict[str, str] = field(default_factory=dict)
+    meta: dict = field(default_factory=dict)
     raw_meta: str = ""   # format-specific metadata block, preserved verbatim
+    changed: bool = False  # tokens or meta changed: re-serialize (raw_meta is stale)
+
+    @property
+    def present(self) -> bool:
+        """False for the missing side of a one-sided (0:1 / 1:0) unit."""
+        return bool(self.tokens) or bool(self.meta.get("id")) or bool(self.raw_meta)
 
     def plain(self, nbsp: str = " ") -> str:
         """Text without tags; special characters are rendered as text."""
@@ -77,6 +83,27 @@ class Pair:
     dirty: bool = False  # set when the pair was changed and must be re-serialized
 
 
+LINK_KINDS = ("auto", "confirmed", "unlinked", "cross", "insertion")
+
+
+def link_kind(p: "Pair") -> str:
+    """How a unit is linked, using memoQ's vocabulary.
+
+    auto       -- both sides, linked by the aligner
+    confirmed  -- both sides, link created/confirmed by a person (synchro link)
+    unlinked   -- one side only, no link
+    cross      -- one side only, cross-linked to a segment in another unit
+    insertion  -- one side only, explicitly marked as having no equivalent
+    """
+    if p.source.present and p.target.present:
+        return "confirmed" if p.attrs.get("mq:type") == "Confirmed" else "auto"
+    cp = p.attrs.get("mq:crosspair")
+    if cp:
+        own = (p.source if p.source.present else p.target).meta.get("id")
+        return "insertion" if cp == own else "cross"
+    return "unlinked"
+
+
 @dataclass
 class BiDoc:
     name: str
@@ -86,6 +113,7 @@ class BiDoc:
     description: str = ""
     keywords: list[str] = field(default_factory=list)
     format: str = ""
+    finished: bool = False   # memoQ "Alignment is finished"
     header_dirty: bool = False
     # Format-specific container data needed for faithful writing.
     container: dict = field(default_factory=dict)

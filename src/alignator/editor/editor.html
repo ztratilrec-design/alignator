@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Alignator</title>
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#fff,#16181c);--ink:light-dark(#141414,#e6e6e6);--mut:light-dark(#6b6b6b,#9a9a9a);--line:light-dark(#e2e2e2,#2c2f35);
+--hd:light-dark(#f3f4f6,#1d2025);--cur:light-dark(#d3e8fb,#1f3a57);--mark:#2f7de1;--tag:light-dark(#8b8bd4,#6c6cc0);--nb:light-dark(#d9534f,#c0423e);
+--auto:light-dark(#6fae3a,#7dbb4c);--conf:light-dark(#2f7de1,#4f97f0);--cross:light-dark(#9b3fc8,#b866e0);--ins:light-dark(#d9534f,#e0605c);
+--hi:light-dark(#fde2e1,#4a2020);--md:light-dark(#fff1c2,#45390f);--lo:light-dark(#eef3fb,#1f2a3a);--empty:light-dark(#f7f7f7,#1b1d21);
+--cols:54px minmax(0,1fr) 46px minmax(0,1fr) minmax(200px,.55fr)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 "Segoe UI","Noto Sans",system-ui,sans-serif;display:flex;flex-direction:column}
+header{background:var(--hd);border-bottom:1px solid var(--line);padding:8px 12px;display:flex;flex-direction:column;gap:7px}
+.bar{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
+h1{font-size:14px;margin:0;font-weight:600;overflow-wrap:anywhere;flex:1 1 300px}
+.langs{font-size:13px;color:var(--mut)}
+input,select,button{font:inherit;font-size:13px;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--ink);min-height:30px;padding:3px 8px}
+button{cursor:pointer}button:disabled{opacity:.45;cursor:default}
+button.primary{background:var(--conf);border-color:var(--conf);color:#fff}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid var(--mark);outline-offset:1px}
+label{font-size:13px;display:inline-flex;gap:5px;align-items:center;cursor:pointer;white-space:nowrap}
+.f-kw{flex:1 1 260px}.f-desc{flex:2 1 300px}
+.f-kw input,.f-desc input{width:100%}
+.f-kw,.f-desc{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--mut)}
+#q{width:190px}#goto{width:70px}
+.chips{display:flex;flex-wrap:wrap;gap:5px}
+.chip{font-size:12px;border-radius:12px;padding:1px 9px;min-height:24px}
+.chip[aria-pressed=true]{background:var(--cur);border-color:var(--mark)}
+.count{font-size:12.5px;color:var(--mut);white-space:nowrap}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--nb);margin-left:4px;visibility:hidden}
+.dot.on{visibility:visible}
+.colhead,.row{display:grid;grid-template-columns:var(--cols)}
+.colhead{position:sticky;top:0;z-index:2;background:var(--hd);border-bottom:1px solid var(--line);font-size:12px;color:var(--mut)}
+.colhead>div{padding:4px 8px}
+#scroll{flex:1;overflow:auto}
+.row>div{border-bottom:1px solid var(--line)}
+.n{font-size:12px;color:var(--mut);text-align:right;padding:4px 6px;background:var(--hd);cursor:default;user-select:none}
+.c{padding:3px 8px;white-space:pre-wrap;overflow-wrap:anywhere;outline:none;cursor:text;border-left:3px solid transparent}
+.c.empty{background:repeating-linear-gradient(135deg,var(--empty) 0 6px,transparent 6px 12px);cursor:default}
+.row.cur .c,.row.cur .lk{background-color:var(--cur)}
+.row.cur .c.empty{background:repeating-linear-gradient(135deg,var(--cur) 0 6px,transparent 6px 12px)}
+.c.focus{box-shadow:inset 0 0 0 2px var(--mark)}
+.c.marked{border-left-color:var(--mark)}
+.c.dirty{box-shadow:inset 0 0 0 2px #e0a100}
+.row.s3 .n{box-shadow:inset 4px 0 var(--nb)}.row.s2 .n{box-shadow:inset 4px 0 #e0a100}.row.s1 .n{box-shadow:inset 4px 0 #8fa7c8}
+.lk{position:relative;font-size:11px;user-select:none}
+.lk::after{content:"";position:absolute;left:0;right:0;top:50%}
+.k-auto .lk::after{border-top:2px solid var(--auto)}
+.k-confirmed .lk::after{border-top:3px solid var(--conf)}
+.lk b{position:absolute;inset:auto 0 auto 0;top:calc(50% - 9px);text-align:center;font-weight:600;cursor:pointer;line-height:18px;border-radius:9px;margin:0 3px}
+.k-cross .lk b{color:#fff;background:var(--cross)}
+.k-insertion .lk b{color:#fff;background:var(--ins)}
+.iss{padding:3px 8px;font-size:12px;background:var(--hd);border-left:1px solid var(--line)}
+.iss div{margin:1px 0;line-height:1.35}
+.iss b{font-weight:600;margin-right:4px}
+.iss i{display:block;color:var(--mut);font-style:normal}
+.sv3{color:var(--nb)}.sv2{color:#b47f00}.sv1{color:var(--mut)}
+.gap{grid-column:1/-1;text-align:center;font-size:11px;color:var(--mut);background:var(--hd);padding:1px}
+.t{display:inline-block;font-size:11px;line-height:15px;padding:0 7px;margin:0 1px;color:#fff;background:var(--tag);vertical-align:1px;white-space:nowrap;cursor:default;user-select:none}
+.t.open{clip-path:polygon(0 0,calc(100% - 6px) 0,100% 50%,calc(100% - 6px) 100%,0 100%);padding-right:10px}
+.t.close{clip-path:polygon(6px 0,100% 0,100% 100%,6px 100%,0 50%);padding-left:10px}
+.t.ph{border-radius:3px}.t.ch{background:var(--nb);border-radius:8px}
+.t.fmt{background:#3a8f8f}
+.dots .sp{background:radial-gradient(circle,var(--mut) 1.1px,transparent 1.6px) center/100% 100% no-repeat}
+.nb{background:radial-gradient(circle at 50% 30%,transparent 1.6px,#2a9d8f 1.7px 2.6px,transparent 2.7px) center/100% 100% no-repeat}
+footer{border-top:1px solid var(--line);background:var(--hd);padding:4px 12px;font-size:12.5px;display:flex;gap:12px;align-items:center;min-height:30px}
+#msg{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#msg.err{color:var(--nb);font-weight:600}
+.keys{color:var(--mut);white-space:nowrap}
+kbd{font:11px/1 ui-monospace,Consolas,monospace;border:1px solid var(--line);border-bottom-width:2px;border-radius:3px;padding:1px 4px;background:var(--bg)}
+#help{position:fixed;inset:0;background:rgb(0 0 0/.35);display:none;align-items:center;justify-content:center;z-index:9}
+#help.on{display:flex}
+#help>div{background:var(--bg);color:var(--ink);border-radius:8px;padding:18px 22px;max-width:760px;width:calc(100% - 32px);max-height:85vh;overflow:auto;box-shadow:0 10px 40px rgb(0 0 0/.3)}
+#help h2{font-size:16px;margin:0 0 10px}
+#help table{border-collapse:collapse;width:100%;font-size:13px}
+#help td{padding:4px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+#help td:first-child{white-space:nowrap;width:1%}
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--mut);margin-top:10px}
+.sw{display:inline-block;width:22px;height:0;vertical-align:middle;margin-right:4px}
+@media(max-width:900px){:root{--cols:40px minmax(0,1fr) 30px minmax(0,1fr)}.iss{grid-column:2/-1;border-left:0}.colhead .ih{display:none}}
+</style>
+</head>
+<body class="dots">
+<header>
+<div class="bar">
+<h1 id="title">Alignator</h1>
+<span class="langs" id="langs"></span>
+<button id="b-save" class="primary" title="Save (Ctrl+S)">Save<span class="dot" id="mod"></span></button>
+<button id="b-undo" title="Undo (Ctrl+Z)">Undo</button>
+<button id="b-redo" title="Redo (Ctrl+Y)">Redo</button>
+<select id="rules" aria-label="Batch rules"><option value="">Batch rules…</option><option value="nbsp">nbsp tags → memoQ nbsp characters (all rows)</option><option value="nbsp-view">nbsp tags → memoQ nbsp characters (rows in view)</option><option value="confirm">Confirm all auto links</option></select>
+<button id="b-help" title="Hotkeys (F1)">Hotkeys</button>
+</div>
+<div class="bar">
+<label class="f-kw">Keywords <input id="kw" placeholder="comma-separated"></label>
+<label class="f-desc">Description <input id="desc"></label>
+<label><input type="checkbox" id="fin"> Alignment is finished</label>
+</div>
+<div class="bar">
+<input type="search" id="q" placeholder="Filter text (Ctrl+F)" aria-label="Filter text">
+<select id="side" aria-label="Search in"><option value="b">source + target</option><option value="s">source</option><option value="t">target</option></select>
+<select id="sev" aria-label="Issues"><option value="0">all rows</option><option value="1">rows with issues</option><option value="2">medium + high</option><option value="3">high only</option></select>
+<select id="kind" aria-label="Link type"><option value="">any link</option><option value="auto">auto links</option><option value="confirmed">confirmed</option><option value="unlinked">unlinked</option><option value="cross">cross links</option><option value="insertion">insertions</option></select>
+<label><input type="checkbox" id="ctx" checked> context</label>
+<label><input type="checkbox" id="sp" checked> show spaces</label>
+<span class="count" id="cnt"></span>
+<button id="prev">◀</button><span class="count" id="pg"></span><button id="next">▶</button>
+<input id="goto" placeholder="row #" aria-label="Go to row (Ctrl+G)">
+</div>
+<div class="chips" id="chips"></div>
+</header>
+<div id="scroll">
+<div class="colhead"><div>#</div><div id="h-s">Source</div><div></div><div id="h-t">Target</div><div class="ih">Issues</div></div>
+<div id="grid"></div>
+</div>
+<footer><span id="msg">Ready.</span><span class="keys"><kbd>Ctrl+T</kbd> split <kbd>Ctrl+J</kbd> join <kbd>Ctrl+L</kbd> link <kbd>Ctrl+O</kbd> cross <kbd>Ctrl+R</kbd> unlink <kbd>F1</kbd> all keys</span></footer>
+<div id="help" role="dialog" aria-modal="true" aria-labelledby="help-h"><div>
+<h2 id="help-h">Hotkeys</h2>
+<table>
+<tr><td><kbd>Ctrl+T</kbd> / <kbd>Alt+T</kbd></td><td>Split the segment at the cursor. Alt+T is for browsers that reserve Ctrl+T for new tabs.</td></tr>
+<tr><td><kbd>Ctrl+J</kbd></td><td>Join the segment with the next segment on the same side</td></tr>
+<tr><td><kbd>Ctrl+L</kbd></td><td>Synchro link: link the marked source with the marked target (click one source and one target cell to mark them). On an auto link: confirm it.</td></tr>
+<tr><td><kbd>Ctrl+O</kbd></td><td>Cross link the marked source and target (segments not in the same order)</td></tr>
+<tr><td><kbd>Ctrl+R</kbd></td><td>Remove the link of the current segment</td></tr>
+<tr><td><kbd>Ctrl+M</kbd></td><td>Mark the current segment as insertion (no equivalent in the other language)</td></tr>
+<tr><td><kbd>Ctrl+Shift+C</kbd></td><td>Confirm all auto links</td></tr>
+<tr><td><kbd>Ctrl+B</kbd> <kbd>Ctrl+I</kbd> <kbd>Ctrl+U</kbd></td><td>Bold / italic / underline around the selected text (inserted as a tag pair)</td></tr>
+<tr><td><kbd>Ctrl+Shift+Space</kbd></td><td>Insert a non-breaking space</td></tr>
+<tr><td><kbd>Enter</kbd> / <kbd>Esc</kbd></td><td>Commit / discard text edits in the current segment</td></tr>
+<tr><td><kbd>Ctrl+Z</kbd> <kbd>Ctrl+Y</kbd></td><td>Undo / redo (while typing in a segment: undo typing)</td></tr>
+<tr><td><kbd>Ctrl+S</kbd></td><td>Save (the first save keeps the original as <code>.bak</code>)</td></tr>
+<tr><td><kbd>Alt+↑</kbd> <kbd>Alt+↓</kbd></td><td>Previous / next row</td></tr>
+<tr><td><kbd>Tab</kbd></td><td>Switch between source and target</td></tr>
+<tr><td><kbd>F8</kbd> / <kbd>Shift+F8</kbd></td><td>Next / previous row with an issue</td></tr>
+<tr><td><kbd>PgUp</kbd> <kbd>PgDn</kbd> with <kbd>Alt</kbd></td><td>Previous / next page</td></tr>
+<tr><td><kbd>Ctrl+G</kbd> · <kbd>Ctrl+F</kbd></td><td>Go to row · filter text</td></tr>
+<tr><td><kbd>F1</kbd></td><td>This help</td></tr>
+</table>
+<div class="legend"><span><span class="sw" style="border-top:2px solid var(--auto)"></span>auto link</span><span><span class="sw" style="border-top:3px solid var(--conf)"></span>confirmed (synchro) link</span><span><b style="color:var(--cross)">↗ n</b> cross link to row n</span><span><b style="color:var(--ins)">ins</b> insertion</span><span>hatched cell: no segment (unlinked)</span></div>
+<p class="count">Spaces show as a small dot, the memoQ non-breaking space as a ring; red <span class="t ch">nbsp</span> chips are nbsp <em>tags</em> from the source document.</p>
+<button id="help-close">Close</button>
+</div></div>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const PAGE=150;
+let S={},view={rows:[],hits:[]},page=0,rows=new Map(),cur={i:0,side:'s'},mark={s:null,t:null},codes=new Set(),busy=false;
+
+// ------------------------------------------------------------- server
+async function api(path,body){
+  const r=await fetch(path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  let d;try{d=await r.json()}catch(e){throw new Error('Server error ('+r.status+')')}
+  if(d&&d.ok===false)throw new Error(d.error||'Error');
+  return d;
+}
+function say(m,err){const e=$('msg');e.textContent=m;e.className=err?'err':''}
+
+// ------------------------------------------------------------ rendering
+function tokHtml(toks){
+  return toks.map((t,k)=>{
+    if(typeof t==='string')return esc(t).replace(/ /g,'<span class="sp"> </span>').replace(/ /g,'<span class="nb"> </span>');
+    return `<span class="t ${esc(t[0])}" contenteditable="false" data-k="${k}" title="${esc(t[2])}">${esc(t[1])}</span>`;
+  }).join('');
+}
+function issHtml(f){
+  return f.map(x=>`<div><b class="sv${x[1]}">${esc(x[0])}</b>${esc(x[2])}${x[3]?`<i>→ ${esc(x[3])}</i>`:''}</div>`).join('');
+}
+function linkHtml(r){
+  if(r.kind==='cross')return `<b data-go="${r.cp??''}" title="Cross link to row ${r.cp==null?'?':r.cp+1}">↗ ${r.cp==null?'?':r.cp+1}</b>`;
+  if(r.kind==='insertion')return `<b title="Insertion: no equivalent in the other language">ins</b>`;
+  return '';
+}
+function rowHtml(r){
+  const sv=r.f.reduce((m,x)=>Math.max(m,x[1]),0);
+  const cell=(side,toks)=>toks===null
+    ?`<div class="c side-${side} empty" data-side="${side}"></div>`
+    :`<div class="c side-${side}" data-side="${side}" contenteditable="true" spellcheck="false" lang="${esc(side==='s'?S.source_lang:S.target_lang)}">${tokHtml(toks)}</div>`;
+  const title=`${r.kind}${r.conf&&r.kind==='auto'?' · confidence '+(+r.conf).toFixed(2):''}${r.sp?' · '+r.sp:''}`;
+  return `<div class="row k-${r.kind}${sv?' s'+sv:''}" data-i="${r.i}"><div class="n" title="${esc(title)}">${r.i+1}</div>${cell('s',r.s)}<div class="lk" title="${esc(r.kind)}">${linkHtml(r)}</div>${cell('t',r.t)}<div class="iss">${issHtml(r.f)}</div></div>`;
+}
+function pageRows(){return view.rows.slice(page*PAGE,(page+1)*PAGE)}
+async function loadPage(){
+  const idx=pageRows();
+  const d=idx.length?await api('/api/rows',{rows:idx}):{rows:[]};
+  rows=new Map(d.rows.map(r=>[r.i,r]));
+  let h='',last=null;
+  for(const i of idx){const r=rows.get(i);if(!r)continue;if(last!==null&&i>last+1)h+='<div class="gap">…</div>';h+=rowHtml(r);last=i}
+  $('grid').innerHTML=h||'<div class="gap" style="padding:20px">No rows match the filter.</div>';
+  const pages=Math.max(1,Math.ceil(view.rows.length/PAGE));
+  $('pg').textContent=`page ${page+1}/${pages}`;$('prev').disabled=page===0;$('next').disabled=page>=pages-1;
+  paintCursor();
+}
+function stateUi(){
+  $('title').textContent=S.name;$('langs').textContent=`${S.source_lang} → ${S.target_lang} · ${S.total} rows`;
+  $('h-s').textContent='Source ('+S.source_lang+')';$('h-t').textContent='Target ('+S.target_lang+')';
+  if(document.activeElement!==$('kw'))$('kw').value=S.keywords.join(', ');
+  if(document.activeElement!==$('desc'))$('desc').value=S.description;
+  $('fin').checked=S.finished;$('mod').classList.toggle('on',S.modified);
+  $('b-undo').disabled=!S.undo;$('b-undo').title=S.undo?`Undo ${S.undo} (Ctrl+Z)`:'Nothing to undo';
+  $('b-redo').disabled=!S.redo;$('b-redo').title=S.redo?`Redo ${S.redo} (Ctrl+Y)`:'Nothing to redo';
+  document.title=(S.modified?'• ':'')+'Alignator – '+S.name;
+  const cs=Object.entries(S.codes);
+  $('chips').innerHTML=cs.map(([c,n])=>`<button class="chip" data-c="${esc(c)}" aria-pressed="${codes.has(c)}">${esc(c)} ${n}</button>`).join('')
+    +` <span class="count">${Object.entries(S.kinds).map(([k,n])=>esc(k)+' '+n).join(' · ')}</span>`;
+}
+async function refresh(keep){
+  const p=new URLSearchParams({q:$('q').value.trim(),side:$('side').value,sev:$('sev').value,kinds:$('kind').value,codes:[...codes].join(','),ctx:$('ctx').checked?2:0});
+  if(codes.size&&$('sev').value==='0')p.set('sev','1');
+  view=await api('/api/view?'+p);
+  $('cnt').textContent=`${view.hits.length} matching`;
+  if(keep!==undefined){let k=view.rows.findIndex(i=>i>=keep);if(k<0)k=view.rows.length-1;page=Math.max(0,Math.floor(k/PAGE))}
+  page=Math.min(page,Math.max(0,Math.ceil(view.rows.length/PAGE)-1));
+  await loadPage();
+}
+async function reloadState(){S=await api('/api/state');stateUi()}
+
+// ------------------------------------------------------------- cursor
+const rowEl=i=>$('grid').querySelector(`.row[data-i="${i}"]`);
+const cellEl=(i,side)=>rowEl(i)?.querySelector(`.c.side-${side}`);
+function paintCursor(){
+  $('grid').querySelectorAll('.row.cur').forEach(e=>e.classList.remove('cur'));
+  $('grid').querySelectorAll('.c.marked').forEach(e=>e.classList.remove('marked'));
+  rowEl(cur.i)?.classList.add('cur');
+  if(mark.s!==null)cellEl(mark.s,'s')?.classList.add('marked');
+  if(mark.t!==null)cellEl(mark.t,'t')?.classList.add('marked');
+}
+function focusCell(scroll=true){
+  const c=cellEl(cur.i,cur.side)||cellEl(cur.i,cur.side==='s'?'t':'s');
+  paintCursor();
+  if(c&&!c.classList.contains('empty')){if(document.activeElement!==c)c.focus({preventScroll:true});}
+  else if(document.activeElement&&document.activeElement.classList.contains('c'))document.activeElement.blur();
+  if(scroll)rowEl(cur.i)?.scrollIntoView({block:'nearest'});
+}
+async function goRow(i,side){
+  await commitCell();
+  if(i<0||i>=S.total)return;
+  cur={i,side:side||cur.side};
+  let k=view.rows.indexOf(i);
+  if(k<0){ // not in the current filter: clear filters so it can be shown
+    $('q').value='';$('sev').value='0';$('kind').value='';codes.clear();stateUi();await refresh(i);k=view.rows.indexOf(i);
+  }
+  const p=Math.floor(k/PAGE);
+  if(p!==page){page=p;await loadPage()}
+  focusCell();
+}
+function moveRow(d){
+  const k=view.rows.indexOf(cur.i);if(k<0)return;
+  const nk=Math.min(view.rows.length-1,Math.max(0,k+d));goRow(view.rows[nk]);
+}
+
+// --------------------------------------------------------- cell editing
+function domTokens(node){
+  const out=[];
+  const walk=n=>{for(const c of n.childNodes){
+    if(c.nodeType===3){out.push(c.data)}
+    else if(c.nodeType===1){
+      if(c.dataset&&c.dataset.k!==undefined)out.push({k:+c.dataset.k});
+      else if(c.dataset&&c.dataset.new)out.push({new:c.dataset.new,name:c.dataset.name});
+      else if(c.tagName!=='BR')walk(c);
+    }}};
+  walk(node);
+  const m=[];for(const t of out){if(typeof t==='string'&&typeof m[m.length-1]==='string')m[m.length-1]+=t;else m.push(t)}
+  return m.filter(t=>t!=='');
+}
+function caretPos(cell){
+  const sel=getSelection();if(!sel.rangeCount)return null;
+  const r=sel.getRangeAt(0);if(!cell.contains(r.startContainer))return null;
+  const pre=document.createRange();pre.setStart(cell,0);pre.setEnd(r.startContainer,r.startOffset);
+  return domTokens(pre.cloneContents()).reduce((n,t)=>n+(typeof t==='string'?t.length:1),0);
+}
+async function commitCell(){
+  const c=document.querySelector('.c.dirty');if(!c)return true;
+  const i=+c.closest('.row').dataset.i,side=c.dataset.side;
+  c.classList.remove('dirty');
+  try{await op('edit',{i,side,tokens:domTokens(c)},{quiet:true,noFocus:true});return true}
+  catch(e){return false}
+}
+function revertCell(c){const r=rows.get(+c.closest('.row').dataset.i);if(!r)return;c.innerHTML=tokHtml(c.dataset.side==='s'?r.s:r.t);c.classList.remove('dirty');say('Edit discarded.')}
+function insertNodeAtCaret(node){
+  const sel=getSelection();if(!sel.rangeCount)return;const r=sel.getRangeAt(0);r.deleteContents();r.insertNode(node);
+  r.setStartAfter(node);r.collapse(true);sel.removeAllRanges();sel.addRange(r);
+}
+function chip(kind,name){const s=document.createElement('span');s.className=`t ${kind} fmt`;s.contentEditable='false';s.dataset.new=kind;s.dataset.name=name;s.title=kind==='open'?`<${name}>`:`</${name}>`;s.textContent=name;return s}
+function format(cell,name){
+  const sel=getSelection();if(!sel.rangeCount||!cell.contains(sel.anchorNode))return;
+  const r=sel.getRangeAt(0);
+  const end=r.cloneRange();end.collapse(false);end.insertNode(chip('close',name));
+  const st=r.cloneRange();st.collapse(true);st.insertNode(chip('open',name));
+  cell.classList.add('dirty');say(`${{b:'Bold',i:'Italic',u:'Underline'}[name]} tags added – press Enter to commit.`);
+}
+
+// ---------------------------------------------------------- operations
+async function op(name,args,opt={}){
+  if(busy)return;busy=true;
+  try{
+    const d=await api('/api/op',{op:name,args});
+    S=d.state;stateUi();
+    const res=d.result;
+    if(!opt.quiet)say(`${res.op[0].toUpperCase()+res.op.slice(1)} done.`);
+    if(opt.cursor)cur=opt.cursor(res);
+    else if(res.added!==res.removed&&cur.i>=res.lo+res.removed)cur.i+=res.added-res.removed;
+    cur.i=Math.max(0,Math.min(cur.i,S.total-1));
+    if(opt.clearMarks!==false&&name!=='edit')mark={s:null,t:null};
+    await refresh(cur.i);
+    if(!opt.noFocus)focusCell(false);else paintCursor();
+    return d;
+  }catch(e){say(e.message,true);throw e}
+  finally{busy=false}
+}
+const safe=p=>p.catch(()=>{});
+async function doSplit(){
+  const c=cellEl(cur.i,cur.side);if(!c||c.classList.contains('empty'))return say('Click into a segment first.',true);
+  const pos=caretPos(c);if(pos===null)return say('Put the cursor where the segment should be split.',true);
+  if(!await commitCell())return;
+  safe(op('split',{i:cur.i,side:cur.side,pos}));
+}
+async function doLink(kind){
+  await commitCell();
+  const r=rows.get(cur.i);
+  if(kind==='link'&&r&&r.kind==='auto'&&(mark.s===null||mark.s===cur.i)&&(mark.t===null||mark.t===cur.i))
+    return safe(op('link',{s:cur.i,t:cur.i}));
+  if(mark.s===null||mark.t===null)return say('Click a source segment and a target segment to mark them, then press '+(kind==='cross'?'Ctrl+O':'Ctrl+L')+'.',true);
+  const s=mark.s,t=mark.t;
+  safe(op(kind,{s,t},{cursor:res=>({i:Math.min(s,t),side:'s'})}));
+}
+async function curOp(name){
+  await commitCell();
+  const r=rows.get(cur.i);if(!r||r[cur.side]===null)return say('There is no segment here.',true);
+  safe(op(name,{i:cur.i,side:cur.side}));
+}
+async function save(){
+  if(!await commitCell())return;
+  try{const d=await api('/api/save',{});S=d.state;stateUi();say('Saved to '+d.path)}catch(e){say(e.message,true)}
+}
+async function nextIssue(d){
+  await commitCell();
+  const p=new URLSearchParams({sev:1});const v=await api('/api/view?'+p);
+  const h=v.hits;if(!h.length)return say('No issues.');
+  let t=d>0?h.find(i=>i>cur.i):[...h].reverse().find(i=>i<cur.i);
+  if(t===undefined)t=d>0?h[0]:h[h.length-1];
+  goRow(t);
+}
+
+// ------------------------------------------------------------- events
+$('grid').addEventListener('mousedown',e=>{
+  const go=e.target.closest('[data-go]');
+  if(go&&go.dataset.go!==''){e.preventDefault();goRow(+go.dataset.go,go.closest('.row').querySelector('.c.side-s.empty')?'t':'s');return}
+  const row=e.target.closest('.row');if(!row)return;
+  const i=+row.dataset.i,c=e.target.closest('.c');
+  const dirty=document.querySelector('.c.dirty');
+  if(dirty&&dirty!==c)commitCell();
+  cur.i=i;
+  if(c){cur.side=c.dataset.side;if(!c.classList.contains('empty'))mark[cur.side]=i}
+  paintCursor();
+});
+$('grid').addEventListener('focusin',e=>{const c=e.target.closest('.c');if(c)c.classList.add('focus')});
+$('grid').addEventListener('focusout',e=>{const c=e.target.closest('.c');if(c){c.classList.remove('focus');if(c.classList.contains('dirty'))setTimeout(()=>{if(document.activeElement!==c)commitCell()},0)}});
+$('grid').addEventListener('input',e=>{const c=e.target.closest('.c');if(c)c.classList.add('dirty')});
+$('grid').addEventListener('paste',e=>{const c=e.target.closest('.c');if(!c)return;e.preventDefault();const t=(e.clipboardData.getData('text/plain')||'').replace(/[\r\n]+/g,' ');insertNodeAtCaret(document.createTextNode(t));c.classList.add('dirty')});
+$('grid').addEventListener('drop',e=>{if(e.target.closest('.c'))e.preventDefault()});
+
+document.addEventListener('keydown',e=>{
+  if($('help').classList.contains('on')){if(e.key==='Escape'||e.key==='F1'){e.preventDefault();$('help').classList.remove('on')}return}
+  const k=e.key.toLowerCase(),ctrl=e.ctrlKey||e.metaKey;
+  const cell=e.target.closest&&e.target.closest('.c');
+  const inField=!cell&&/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName);
+  const handled=()=>{e.preventDefault();e.stopPropagation()};
+  if(e.key==='F1'){handled();$('help').classList.add('on');$('help-close').focus();return}
+  if(ctrl&&k==='s'){handled();save();return}
+  if(ctrl&&k==='f'){handled();$('q').focus();$('q').select();return}
+  if(ctrl&&k==='g'){handled();$('goto').focus();$('goto').select();return}
+  if(inField)return;
+  if(ctrl&&e.shiftKey&&k==='c'){handled();safe(op('confirm_all',{}));return}
+  if(ctrl&&e.shiftKey&&(e.code==='Space'||k===' ')){handled();if(cell){insertNodeAtCaret(document.createTextNode(' '));cell.classList.add('dirty')}return}
+  if((ctrl&&!e.shiftKey&&k==='t')||(e.altKey&&k==='t')){handled();doSplit();return}
+  if(ctrl&&!e.shiftKey){
+    if(k==='j'){handled();curOp('join');return}
+    if(k==='l'){handled();doLink('link');return}
+    if(k==='o'){handled();doLink('cross');return}
+    if(k==='r'){handled();curOp('unlink');return}
+    if(k==='m'){handled();curOp('insertion');return}
+    if(k==='b'||k==='i'||k==='u'){handled();if(cell)format(cell,k);else say('Select text in a segment first.',true);return}
+    if(k==='z'||k==='y'){if(cell&&cell.classList.contains('dirty'))return;handled();safe(op(k==='z'?'undo':'redo',{}));return}
+  }
+  if(ctrl&&e.shiftKey&&k==='z'){if(cell&&cell.classList.contains('dirty'))return;handled();safe(op('redo',{}));return}
+  if(e.altKey&&e.key==='ArrowDown'){handled();moveRow(1);return}
+  if(e.altKey&&e.key==='ArrowUp'){handled();moveRow(-1);return}
+  if(e.altKey&&e.key==='PageDown'){handled();if(!$('next').disabled)$('next').click();return}
+  if(e.altKey&&e.key==='PageUp'){handled();if(!$('prev').disabled)$('prev').click();return}
+  if(e.key==='F8'){handled();nextIssue(e.shiftKey?-1:1);return}
+  if(e.key==='Tab'&&!ctrl&&!e.altKey){handled();commitCell().then(()=>{cur.side=cur.side==='s'?'t':'s';focusCell()});return}
+  if(cell&&e.key==='Enter'){handled();commitCell();return}
+  if(cell&&e.key==='Escape'){handled();if(cell.classList.contains('dirty'))revertCell(cell);else{mark={s:null,t:null};paintCursor()}return}
+},true);
+
+$('b-save').onclick=save;$('b-undo').onclick=()=>safe(op('undo',{}));$('b-redo').onclick=()=>safe(op('redo',{}));
+$('b-help').onclick=()=>{$('help').classList.add('on');$('help-close').focus()};$('help-close').onclick=()=>$('help').classList.remove('on');
+$('help').addEventListener('click',e=>{if(e.target===$('help'))$('help').classList.remove('on')});
+$('rules').onchange=async e=>{const v=e.target.value;e.target.value='';
+  if(v==='nbsp')safe(op('nbsp',{}));else if(v==='nbsp-view')safe(op('nbsp',{rows:view.rows}));else if(v==='confirm')safe(op('confirm_all',{}))};
+$('fin').onchange=e=>safe(op('header',{finished:e.target.checked},{noFocus:true}));
+$('kw').onchange=e=>safe(op('header',{keywords:e.target.value},{noFocus:true}));
+$('desc').onchange=e=>safe(op('header',{description:e.target.value},{noFocus:true}));
+let qt;$('q').addEventListener('input',()=>{clearTimeout(qt);qt=setTimeout(()=>refresh(cur.i),250)});
+['side','sev','kind','ctx'].forEach(id=>$(id).addEventListener('change',()=>refresh(cur.i)));
+$('sp').onchange=e=>document.body.classList.toggle('dots',e.target.checked);
+$('chips').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;const c=b.dataset.c;codes.has(c)?codes.delete(c):codes.add(c);b.setAttribute('aria-pressed',codes.has(c));refresh(cur.i)});
+$('prev').onclick=async()=>{await commitCell();page--;await loadPage();$('scroll').scrollTop=0};
+$('next').onclick=async()=>{await commitCell();page++;await loadPage();$('scroll').scrollTop=0};
+$('goto').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();const n=parseInt(e.target.value,10);if(n>0)goRow(n-1)}});
+window.addEventListener('beforeunload',e=>{if(S.modified||document.querySelector('.c.dirty')){e.preventDefault();e.returnValue=''}});
+
+(async()=>{try{await reloadState();await refresh(0);focusCell();say(`Loaded ${S.total} rows. Press F1 for hotkeys.`)}catch(e){say(e.message,true)}})();
+}
+</script>
+</body>
+</html>

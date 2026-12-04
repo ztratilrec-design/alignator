@@ -20,7 +20,7 @@ import statistics
 from collections import Counter
 from dataclasses import dataclass, field
 
-from ..model import BiDoc, Pair, Side
+from ..model import BiDoc, Pair, Side, link_kind
 
 HIGH, MEDIUM, LOW = 3, 2, 1
 SEVERITY_NAME = {HIGH: "high", MEDIUM: "medium", LOW: "low"}
@@ -97,15 +97,38 @@ class Checker:
     def __init__(self, doc: BiDoc, length_z_low: float = 3.0, length_z_medium: float = 5.0,
                  min_len: int = 20):
         self.doc = doc
-        self.pairs = doc.pairs
-        self.src = [p.source.plain() for p in doc.pairs]
-        self.tgt = [p.target.plain() for p in doc.pairs]
-        self.src_num = [numbers(s) for s in self.src]
-        self.tgt_num = [numbers(t) for t in self.tgt]
-        self.src_anc = [anchors(s) for s in self.src]
-        self.tgt_anc = [anchors(t) for t in self.tgt]
+        self.pairs = doc.pairs          # the live list: edits are seen through it
+        self.src, self.tgt, self.src_num, self.tgt_num, self.src_anc, self.tgt_anc = ([] for _ in range(6))
+        self._insert_features(0, doc.pairs)
         self.z_low, self.z_med, self.min_len = length_z_low, length_z_medium, min_len
         self._fit_length_model()
+        self.results: list[PairResult] = []
+
+    _ARRAYS = ("src", "tgt", "src_num", "tgt_num", "src_anc", "tgt_anc")
+
+    def _insert_features(self, at: int, pairs: list[Pair]) -> None:
+        s = [p.source.plain() for p in pairs]
+        t = [p.target.plain() for p in pairs]
+        cols = (s, t, [numbers(x) for x in s], [numbers(x) for x in t],
+                [anchors(x) for x in s], [anchors(x) for x in t])
+        for name, col in zip(self._ARRAYS, cols):
+            getattr(self, name)[at:at] = col
+
+    def splice(self, lo: int, removed: int, added: int, context: int = 3) -> tuple[int, int]:
+        """The doc's units [lo, lo+removed) were replaced by `added` units:
+        update features and re-check the affected rows. Returns the range of
+        rows whose results were recomputed."""
+        for name in self._ARRAYS:
+            del getattr(self, name)[lo:lo + removed]
+        self._insert_features(lo, self.pairs[lo:lo + added])
+        del self.results[lo:lo + removed]
+        self.results[lo:lo] = [PairResult(lo + k) for k in range(added)]
+        a, b = max(0, lo - context), min(len(self.pairs), lo + added + context)
+        for k in range(len(self.results)):
+            self.results[k].index = k
+        for k in range(a, b):
+            self.results[k] = self.check_pair(k)
+        return a, b
 
     # Length model: log(len_t / len_s) is roughly normal for a language
     # pair; median/MAD make it robust to the misalignments we look for.
@@ -133,12 +156,16 @@ class Checker:
         p, s, t = self.pairs[i], self.src[i], self.tgt[i]
         r = PairResult(i)
         f = r.flags
+        kind = link_kind(p)
+        if kind in ("insertion", "cross"):
+            return r   # decided by a person
+        confirmed = kind == "confirmed"
 
-        if p.source.is_empty and not p.target.is_empty:
+        if not p.source.present and p.target.present:
             f.append(Flag("EMPTY_SOURCE", HIGH, "Target has no source counterpart (0:1).",
                           self._merge_hint(i, "target")))
             return r
-        if p.target.is_empty and not p.source.is_empty:
+        if not p.target.present and p.source.present:
             f.append(Flag("EMPTY_TARGET", HIGH, "Source has no target counterpart (1:0).",
                           self._merge_hint(i, "source")))
             return r
@@ -163,6 +190,9 @@ class Checker:
         if sp != tp:
             f.append(Flag("TAGS", MEDIUM, f"Tags differ – source: {_tagfmt(sp) or 'none'}; "
                                           f"target: {_tagfmt(tp) or 'none'}."))
+
+        if confirmed:
+            return r   # the link was confirmed by a person: only content checks apply
 
         ss, ts = p.source.meta.get("structpos"), p.target.meta.get("structpos")
         if ss and ts and ss != ts:
@@ -195,13 +225,43 @@ class Checker:
         return r
 
     # ------------------------------------------------------- neighbourhood
+    def _orphan_partner(self, i: int, side: str) -> str | None:
+        """A one-sided segment next to a one-sided segment of the other
+        language (unlinked or marked as insertion) that looks like its
+        translation: they probably should be linked."""
+        mine = self.tgt[i] if side == "target" else self.src[i]
+        my_num = numbers(mine)
+        for d in (-1, 1, -2, 2, -3, 3):
+            j = i + d
+            if not 0 <= j < len(self.pairs):
+                continue
+            q = self.pairs[j]
+            other_side = q.source if side == "target" else q.target
+            if q.source.present and q.target.present:
+                if abs(d) > 1:
+                    break
+                continue
+            if not other_side.present:
+                continue
+            other = other_side.plain()
+            s, t = (other, mine) if side == "target" else (mine, other)
+            z = self.length_z(s, t)
+            if z is not None and abs(z) < 2 and numbers(other) == my_num:
+                how = "marked as insertion" if link_kind(q) == "insertion" else link_kind(q)
+                return (f"Looks like the translation of the {'source' if side == 'target' else 'target'} "
+                        f"in row {j + 1} ({how}): link the two (Ctrl+L).")
+        return None
+
     def _merge_hint(self, i: int, side: str) -> str:
         """For a 0:1 / 1:0 item, which neighbour does it most likely belong to?"""
+        partner = self._orphan_partner(i, side)
+        if partner:
+            return partner
         texts = self.tgt if side == "target" else self.src
         other = self.src if side == "target" else self.tgt
         best = None
         for j, label in ((i - 1, "previous"), (i + 1, "next")):
-            if not (0 <= j < len(self.pairs)) or self.pairs[j].source.is_empty or self.pairs[j].target.is_empty:
+            if not (0 <= j < len(self.pairs)) or not (self.pairs[j].source.present and self.pairs[j].target.present):
                 continue
             joined = (texts[j] + " " + texts[i]) if j < i else (texts[i] + " " + texts[j])
             s, t = (other[j], joined) if side == "target" else (joined, other[j])
@@ -218,7 +278,7 @@ class Checker:
                 best = (score, label, j, z_now, z_new)
         if best and best[0] > 0.5:
             _, label, j, z_now, z_new = best
-            row = self.pairs[j].id
+            row = j + 1
             return (f"Probably belongs to the {label} pair ({row}): joining the two {side}s brings the "
                     f"length ratio from z = {z_now:+.1f} to z = {z_new:+.1f}.")
         return "Check whether this belongs to a neighbouring pair, or is a genuine omission/addition."
@@ -244,14 +304,14 @@ class Checker:
                 continue
             # source i's hard tokens all found in target j, and not in target i
             if s_key and not (s_key - key(j, "t")) and (s_key - t_key):
-                return (f"Source content (numbers/codes) matches the target of pair {self.pairs[j].id} "
+                return (f"Source content (numbers/codes) matches the target of pair {j + 1} "
                         f"– possible shift of {d:+d}.",
-                        f"Compare with pair {self.pairs[j].id}; the targets may be offset.")
+                        f"Compare with pair {j + 1}; the targets may be offset.")
             # merged neighbour fits: s_i ↔ t_i + t_j
             if s_key and (s_key - t_key) and not (s_key - (t_key + key(j, "t"))) and abs(d) == 1:
-                return (f"Part of this source's content appears in the target of pair {self.pairs[j].id} "
+                return (f"Part of this source's content appears in the target of pair {j + 1} "
                         f"– possible wrong split between the two.",
-                        f"Consider moving text between pairs {self.pairs[i].id} and {self.pairs[j].id}.")
+                        f"Consider moving text between pairs {i + 1} and {j + 1}.")
         return None
 
     def _imbalance_hint(self, i: int) -> tuple[str, str] | None:
@@ -262,7 +322,7 @@ class Checker:
         if zi is None or abs(zi) < 1.5:
             return None
         for j in (i - 1, i + 1):
-            if not 0 <= j < len(self.pairs) or self.pairs[j].source.is_empty or self.pairs[j].target.is_empty:
+            if not 0 <= j < len(self.pairs) or not (self.pairs[j].source.present and self.pairs[j].target.present):
                 continue
             zj = self.length_z(self.src[j], self.tgt[j])
             if zj is None or zi * zj >= 0 or abs(zj) < 1.5 or max(abs(zi), abs(zj)) < 2.5:
@@ -270,15 +330,16 @@ class Checker:
             a, b = sorted((i, j))
             zc = self.length_z(self.src[a] + " " + self.src[b], self.tgt[a] + " " + self.tgt[b])
             if zc is not None and abs(zc) < 0.6 * min(abs(zi), abs(zj)):
-                longer = self.pairs[i if zi > 0 else j].id
-                return (f"Length imbalance with pair {self.pairs[j].id} (z = {zi:+.1f} vs {zj:+.1f}; "
+                longer = (i if zi > 0 else j) + 1
+                return (f"Length imbalance with pair {j + 1} (z = {zi:+.1f} vs {zj:+.1f}; "
                         f"together {zc:+.1f}): part of a sentence is probably on the wrong side of the boundary.",
                         f"Target of pair {longer} likely contains text that belongs to its neighbour; "
-                        f"re-split the targets of pairs {self.pairs[a].id}–{self.pairs[b].id}.")
+                        f"re-split the targets of pairs {a + 1}–{b + 1}.")
         return None
 
     def run(self) -> list[PairResult]:
-        return [self.check_pair(i) for i in range(len(self.pairs))]
+        self.results = [self.check_pair(i) for i in range(len(self.pairs))]
+        return self.results
 
 
 def _end_punct(s: str) -> str:

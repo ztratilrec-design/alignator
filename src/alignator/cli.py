@@ -87,6 +87,13 @@ def cmd_roundtrip(a) -> int:
     return 0 if same else 1
 
 
+def cmd_edit(a) -> int:
+    from .server import serve
+
+    serve(a.file, port=a.port, open_browser=not a.no_browser, window=a.window, user=a.user)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="alignator", description="Check bilingual alignments.")
     ap.add_argument("--version", action="version", version=f"alignator {__version__}")
@@ -111,6 +118,14 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--price-out", type=float, help="price per million output tokens")
     s.add_argument("--price-cached", type=float, help="price per million cached prompt tokens")
     s.set_defaults(fn=cmd_estimate)
+
+    s = sub.add_parser("edit", help="open the alignment editor (local, in your browser)")
+    s.add_argument("file")
+    s.add_argument("--port", type=int, default=0, help="port on 127.0.0.1 (default: any free port)")
+    s.add_argument("--no-browser", action="store_true", help="only print the address")
+    s.add_argument("--window", action="store_true", help="open in a native window (needs: pip install pywebview)")
+    s.add_argument("--user", help="user name written into changed units (default: your login name)")
+    s.set_defaults(fn=cmd_edit)
 
     s = sub.add_parser("roundtrip", help="verify the file is written back unchanged")
     s.add_argument("file")

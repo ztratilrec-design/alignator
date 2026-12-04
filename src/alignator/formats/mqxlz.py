@@ -63,6 +63,7 @@ def _attrs(s: str) -> dict[str, str]:
 # ------------------------------------------------------------- inline tags
 _TAGNAME_RE = re.compile(r"\s*<\s*/?\s*([\w:.-]+)")
 _HEAD_RE = re.compile(r"<trans-unit\b([^>]*)>")
+_HEAD_ID_RE = re.compile(r'^<trans-unit id="[^"]*"')
 
 
 def _tag_name(content: str) -> str:
@@ -99,23 +100,42 @@ def parse_inline(raw: str) -> list[Token]:
     return tokens
 
 
+_ID_RE = re.compile(r'\bid="(\d+)"')
+_RID_RE = re.compile(r'\brid="(\d+)"')
+
+
 def serialize_inline(tokens: list[Token]) -> str:
+    """Serialize tokens. Tags read from a file are re-emitted verbatim; tags
+    created by Alignator (raw == "") get ids/rids that do not collide with
+    the existing ones in the segment."""
+    used = [int(x) for t in tokens if isinstance(t, Tag) and t.raw for x in _ID_RE.findall(t.raw)[:1]]
+    rids = [int(x) for t in tokens if isinstance(t, Tag) and t.raw for x in _RID_RE.findall(t.raw)[:1]]
+    next_id, next_rid = max(used, default=0) + 1, max(rids, default=0) + 1
+    stack: list[tuple[str, int]] = []
     out = []
-    ph_id = 0
     for t in tokens:
         if isinstance(t, str):
             out.append(escape_text(t))
         elif t.raw:
             out.append(t.raw)
         else:
-            # A tag created by Alignator itself (e.g. an nbsp from a batch rule).
-            ph_id += 1
-            if t.kind == "ch":
-                content = f'<mq:ch val="{t.name}" />'
+            content = f'<mq:ch val="{t.name}" />' if t.kind == "ch" else t.content
+            if t.kind == "open":
+                rid = next_rid
+                next_rid += 1
+                stack.append((t.name, rid))
+                out.append(f'<bpt id="{next_id}" rid="{rid}">{escape_text(content)}</bpt>')
+            elif t.kind == "close":
+                rid = next((r for n, r in reversed(stack) if n == t.name), None)
+                if rid is None:
+                    rid = next_rid
+                    next_rid += 1
+                else:
+                    stack.remove((t.name, rid))
+                out.append(f'<ept id="{next_id}" rid="{rid}">{escape_text(content)}</ept>')
             else:
-                content = t.content
-            elem = {"open": "bpt", "close": "ept"}.get(t.kind, "ph")
-            out.append(f'<{elem} id="n{ph_id}">{escape_text(content)}</{elem}>')
+                out.append(f'<ph id="{next_id}">{escape_text(content)}</ph>')
+            next_id += 1
     return "".join(out)
 
 
@@ -123,6 +143,7 @@ def serialize_inline(tokens: list[Token]) -> str:
 _SIDE_RE = {w: (re.compile(rf"<{w}(?:\s*/>|>(.*?)</{w}>)", re.S),
                 re.compile(rf"<mq:{w}meta\b([^>]*)>.*?</mq:{w}meta>", re.S))
             for w in ("source", "target")}
+_SP_RE = re.compile(r'<mq:sp\b[^>]*\bpos="(\d+)"')
 _WS_RE = {w: re.compile(rf"<mq:{w}[^>]*?(?:/>|>(.*?)</mq:{w}>)", re.S) for w in ("startingws", "endingws")}
 
 
@@ -139,7 +160,29 @@ def _side(unit: str, which: str) -> Side:
         for ws, r in _WS_RE.items():
             w = r.search(raw_meta)
             meta[ws] = unescape(w.group(1) or "") if w else ""
+        meta["splitpos"] = [int(x) for x in _SP_RE.findall(raw_meta)]
     return Side(tokens=tokens, meta=meta, raw_meta=raw_meta)
+
+
+_META_KEYS = ("id", "firstlabel", "lastlabel", "structpos")
+_META_SPECIAL = ("startingws", "endingws", "splitpos")
+
+
+def serialize_meta(side: Side, which: str, nl: str) -> str:
+    """memoQ-style <mq:sourcemeta>/<mq:targetmeta> block from side.meta."""
+    m = side.meta
+    keys = [k for k in _META_KEYS if k in m] + [k for k in m if k not in _META_KEYS and k not in _META_SPECIAL]
+    head = " ".join(f'mq:{k}="{escape_attr(str(m[k]))}"' for k in keys)
+
+    def ws(name: str) -> str:
+        v = m.get(name, "")
+        return (f'<mq:{name} xml:space="preserve">{escape_text(v)}</mq:{name}>' if v
+                else f'<mq:{name} xml:space="preserve" />')
+
+    sp = m.get("splitpos") or []
+    spl = ("<mq:splitposlist>" + "".join(f'<mq:sp pos="{p}" />' for p in sp) + "</mq:splitposlist>"
+           if sp else "<mq:splitposlist />")
+    return (f"<mq:{which}meta {head}>{ws('startingws')}{nl}{ws('endingws')}{nl}{spl}</mq:{which}meta>")
 
 
 def parse_unit(unit: str) -> Pair:
@@ -154,16 +197,18 @@ def parse_unit(unit: str) -> Pair:
     )
 
 
-def serialize_unit(p: Pair, nl: str) -> str:
+def serialize_unit(p: Pair, nl: str, uid: str | None = None) -> str:
     attrs = dict(p.attrs)
-    attrs["id"] = p.id
+    attrs["id"] = uid or p.id
+    attrs = {"id": attrs.pop("id"), **attrs}
     head = " ".join(f'{k}="{escape_attr(v)}"' for k, v in attrs.items())
     parts = [f"<trans-unit {head}>",
              f"<source>{serialize_inline(p.source.tokens)}</source>",
              f"<target>{serialize_inline(p.target.tokens)}</target>"]
-    for side in (p.source, p.target):
-        if side.raw_meta and not side.is_empty:
-            parts.append(side.raw_meta)
+    for side, which in ((p.source, "source"), (p.target, "target")):
+        if not side.present:
+            continue
+        parts.append(side.raw_meta if (side.raw_meta and not side.changed) else serialize_meta(side, which, nl))
     parts.append("</trans-unit>")
     return nl.join(parts)
 
@@ -178,6 +223,7 @@ def _parse_header(prefix: str, doc: BiDoc) -> None:
     doc.keywords = [unescape(k) for k in re.findall(r"<mq:keyword\b[^>]*>(.*?)</mq:keyword>", prefix, re.S)]
     d = re.search(r"<mq:description\b[^>]*?(?:/>|>(.*?)</mq:description>)", prefix, re.S)
     doc.description = unescape(d.group(1) or "") if d else ""
+    doc.finished = fa.get("mq:finished", "false").lower() == "true"
 
 
 def _write_header(prefix: str, doc: BiDoc, nl: str) -> str:
@@ -185,6 +231,8 @@ def _write_header(prefix: str, doc: BiDoc, nl: str) -> str:
     kw_block = f"<mq:keywords>{kw}</mq:keywords>" if doc.keywords else "<mq:keywords />"
     desc = (f'<mq:description xml:space="preserve">{escape_text(doc.description)}</mq:description>'
             if doc.description else "<mq:description />")
+    fin = "true" if doc.finished else "false"
+    prefix = re.sub(r'(<file\b[^>]*?\bmq:finished=")[^"]*"', lambda m: m.group(1) + fin + '"', prefix, count=1)
     prefix = re.sub(r"<mq:keywords\b.*?(?:</mq:keywords>|/>)", lambda _: kw_block, prefix, count=1, flags=re.S)
     prefix = re.sub(r"<mq:description\b[^>]*?(?:/>|>.*?</mq:description>)", lambda _: desc, prefix, count=1, flags=re.S)
     return prefix
@@ -211,7 +259,15 @@ def dumps(doc: BiDoc) -> str:
     c = doc.container
     nl, gap = c.get("nl", "\r\n"), c.get("gap", "\r\n")
     prefix = _write_header(c["prefix"], doc, nl) if doc.header_dirty else c["prefix"]
-    body = gap.join(p.raw if (p.raw and not p.dirty) else serialize_unit(p, nl) for p in doc.pairs)
+    # memoQ numbers trans-units 1..n; renumber after structural edits.
+    parts = []
+    for i, p in enumerate(doc.pairs, 1):
+        uid = str(i)
+        if p.raw and not p.dirty:
+            parts.append(p.raw if p.id == uid else _HEAD_ID_RE.sub(f'<trans-unit id="{uid}"', p.raw, count=1))
+        else:
+            parts.append(serialize_unit(p, nl, uid))
+    body = gap.join(parts)
     return prefix + body + c["suffix"]
 
 
