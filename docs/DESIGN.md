@@ -112,6 +112,20 @@ Learnt from the v2 fixture, which was edited by hand in memoQ 12.0:
 * Numbered inline tags (shown as `{1}` in memoQ): `<x id="2" />`.
 * `skeleton.xml` (the original document) sits beside `document.mqxliff` in the
   ZIP and is written back unchanged.
+* Word (.docx) files mix both tag styles in one segment: `ctype` formatting
+  (paired by id) next to `<bpt rid>&lt;rpr id="1"&gt;</bpt>` / `bmk` tags
+  (paired by rid). Pair keys are therefore kept separate (`i<id>` and `r<rid>`).
+* Special characters are `<ph>&lt;mq:ch val="…" /&gt;</ph>`: a tab (shown as
+  `tab`), an nbsp tag, and so on.
+* Preview: `skeleton.xml` contains `<mq:preview>`, a base64 ZIP with
+  `doc.html` (the layout, with `<span data-labIdx="n">LABn</span>` for every
+  paragraph label) and `prevDoc.html` (memoQ's own rendering, segments
+  marked `data-sIdx`). Alignator fills `doc.html` with the current segments
+  of each `mq:firstlabel` (plus the unit-level start/end whitespace), after
+  removing scripts, event handlers and external references. The frame is
+  sandboxed.
+* Comments: `<mq:comment>` elements in the unit are shown read-only and kept
+  verbatim. A real sample with comments is still needed to edit them.
 * Open item: how memoQ stores split and join in this file type.
 
 ### Tag styles when Alignator creates or copies a tag

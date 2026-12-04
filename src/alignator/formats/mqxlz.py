@@ -72,6 +72,7 @@ def _tag_name(content: str) -> str:
     return m.group(1) if m else ""
 
 
+CH_NAMES = {"\t": "tab", "\u00a0": "nbsp", "\u00ad": "shy", "\u2011": "nbhy"}
 CTYPE_NAMES = {"bold": "b", "italic": "i", "underlined": "u", "superscript": "sup", "subscript": "sub"}
 NAME_CTYPES = {"b": "bold", "i": "italic", "u": "underlined", "sup": "superscript", "sub": "subscript"}
 
@@ -106,12 +107,16 @@ def parse_inline(raw: str) -> list[Token]:
             kind = "ph"
         if name == "mq:ch":
             val = re.search(r'val="([^"]*)"', content)
-            kind, name = "ch", (val.group(1) if val else "ch")
+            v = unescape(val.group(1)) if val else "ch"
+            attrs["val"] = v
+            kind, name = "ch", CH_NAMES.get(v, v)
         elif "ctype" in attrs:
             name = CTYPE_NAMES.get(attrs["ctype"], attrs["ctype"])
         elif elem == "x":
             name = "x"
-        key = attrs.get("rid") or attrs.get("id")
+        # pairs are linked by rid (HTML-style tags) or by a shared id (ctype tags);
+        # both styles can occur in one segment, so keep the two key spaces apart
+        key = ("r" + attrs["rid"]) if "rid" in attrs else ("i" + attrs["id"]) if "id" in attrs else None
         if kind == "open" and key:
             names[key] = name or elem
         elif kind == "close" and not name and key in names:
@@ -167,7 +172,8 @@ def serialize_inline(tokens: list[Token], style: str = "html") -> str:
         else:
             id_style = style == "ctype" or "ctype" in a
         if t.kind == "ch":
-            out.append(f'<ph id="{new_id()}">{escape_text(f"<mq:ch val=\"{t.name}\" />")}</ph>')
+            val = escape_attr(a.get("val", t.name))
+            out.append(f'<ph id="{new_id()}">{escape_text(f"<mq:ch val=\"{val}\" />")}</ph>')
         elif t.kind == "open":
             i = new_id(a.get("id"))
             if id_style:

@@ -25,6 +25,7 @@ from .check import Checker
 from .formats import read, write
 from .model import BiDoc, Tag, link_kind
 from .ops import Editor, OpError
+from . import preview
 
 FORMAT_TAGS = {"b": "b", "i": "i", "u": "u"}
 
@@ -68,7 +69,8 @@ class Session:
                 "redo": ed.redo_stack[-1][0] if ed.redo_stack else None,
                 "codes": dict(codes.most_common()), "kinds": dict(kinds), "user": ed.user,
                 "version": __version__, "flavor": d.container.get("flavor", "alignment"),
-                "has_finished": 'mq:finished="' in d.container.get("prefix", "")[:3000]}
+                "has_finished": 'mq:finished="' in d.container.get("prefix", "")[:3000],
+                "has_preview": preview.template(d) is not None}
 
     def view(self, q: str, side: str, sev: int, codes: set[str], kinds: set[str], ctx: int) -> dict:
         q = q.lower()
@@ -115,6 +117,9 @@ class Session:
                 "conf": p.attrs.get("mq:confidence"),
                 "sp": p.source.meta.get("structpos") or p.target.meta.get("structpos") or "",
                 "f": [[f.code, f.severity, f.message, f.suggestion] for f in self.checker.results[i].flags],
+                "cm": preview.comments(p),
+                "who": " · ".join(x for x in (p.attrs.get("mq:status"), p.attrs.get("mq:modifyingusername"),
+                                             (p.attrs.get("mq:lastmodificationtime") or "")[:16].replace("T", " ")) if x),
             })
         return out
 
@@ -247,7 +252,7 @@ def _from_client(items: list, old: list, other: list | None = None, style: str =
             t = (other or [])[int(x["src"])]
             if not isinstance(t, Tag):
                 raise OpError("Invalid tag reference.")
-            a = {k: v for k, v in t.attrs.items() if k in ("elem", "ctype", "id")}
+            a = {k: v for k, v in t.attrs.items() if k in ("elem", "ctype", "id", "val")}
             a["pk"] = "src:" + (t.attrs.get("rid") or t.attrs.get("id") or t.name)
             a["pair"] = "rid" if "rid" in t.attrs else "id"   # how the source pairs bpt/ept
             out.append(Tag(kind=t.kind, name=t.name, content=t.content, attrs=a))
@@ -321,6 +326,8 @@ def make_handler(app):
                 with app.lock:
                     if u.path == "/api/state":
                         return self._json(app.state())
+                    if u.path == "/api/preview":
+                        return self._json({"html": preview.render(need().doc, qs.get("side", "t"))})
                     if u.path == "/api/ls":
                         return self._json(app.ls(qs.get("path")))
                     if u.path == "/api/view":

@@ -87,6 +87,13 @@ label{font-size:13px;display:inline-flex;gap:5px;align-items:center;cursor:point
 #welcome b{display:block;font-size:18px;color:var(--ink);margin-bottom:8px}
 .dots .sp{background:radial-gradient(circle,var(--mut) 1.1px,transparent 1.6px) center/100% 100% no-repeat}
 .nb{background:radial-gradient(circle at 50% 30%,transparent 1.6px,#2a9d8f 1.7px 2.6px,transparent 2.7px) center/100% 100% no-repeat}
+#pv{display:none;flex-direction:column;height:var(--pvh,34vh);min-height:80px;border-top:1px solid var(--line)}
+#pv.on{display:flex}
+#pv-bar{display:flex;gap:10px;align-items:center;padding:3px 10px;background:var(--hd);font-size:12.5px;cursor:ns-resize;user-select:none;border-bottom:1px solid var(--line)}
+#pv-bar b{font-weight:600}
+#pv-bar select,#pv-bar button{min-height:24px;padding:1px 6px;font-size:12px;cursor:pointer}
+#pv iframe{flex:1;border:0;width:100%;background:#fff}
+.iss .cm b{color:var(--conf)}
 footer{border-top:1px solid var(--line);background:var(--hd);padding:4px 12px;font-size:12.5px;display:flex;gap:12px;align-items:center;min-height:30px}
 #msg{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #msg.err{color:var(--nb);font-weight:600}
@@ -118,6 +125,7 @@ kbd{font:11px/1 ui-monospace,Consolas,monospace;border:1px solid var(--line);bor
 <button id="b-undo" title="Undo (Ctrl+Z)">Undo</button>
 <button id="b-redo" title="Redo (Ctrl+Y)">Redo</button>
 <select id="rules" aria-label="Batch rules"><option value="">Batch rules…</option><option value="nbsp">nbsp tags → memoQ nbsp characters (all rows)</option><option value="nbsp-view">nbsp tags → memoQ nbsp characters (rows in view)</option><option value="confirm">Confirm all auto links</option></select>
+<button id="b-pv" title="Document preview (Ctrl+Shift+P)" aria-pressed="false">Preview</button>
 <button id="b-help" title="Hotkeys (F1)">Hotkeys</button>
 </div>
 <div class="bar">
@@ -142,6 +150,7 @@ kbd{font:11px/1 ui-monospace,Consolas,monospace;border:1px solid var(--line);bor
 <div class="colhead"><div>#</div><div id="h-s">Source</div><div></div><div id="h-t">Target</div><div class="ih">Issues</div></div>
 <div id="grid"></div>
 </div>
+<div id="pv"><div id="pv-bar" title="Drag to resize"><b>Preview</b><select id="pv-side" aria-label="Preview language"><option value="t">target</option><option value="s">source</option></select><span class="count">click a segment to go to its row</span><span style="flex:1"></span><button id="pv-close" title="Close preview">✕</button></div><iframe id="pv-frame" sandbox="allow-same-origin" title="Document preview"></iframe></div>
 <footer><span id="msg">Ready.</span><span class="keys"><kbd>Ctrl+T</kbd> split <kbd>Ctrl+J</kbd> join <kbd>Ctrl+L</kbd> link <kbd>Ctrl+O</kbd> cross <kbd>Ctrl+R</kbd> unlink <kbd>F1</kbd> all keys</span></footer>
 <div id="fdlg" class="dlg" role="dialog" aria-modal="true" aria-labelledby="fd-h"><div>
 <h2 id="fd-h">Open file</h2>
@@ -164,6 +173,7 @@ kbd{font:11px/1 ui-monospace,Consolas,monospace;border:1px solid var(--line);bor
 <tr><td><kbd>F9</kbd></td><td>Copy the next missing source tag (or run of adjacent tags) into the target at the cursor</td></tr>
 <tr><td><kbd>Alt+F9</kbd></td><td>Insert all missing source tags into the target at the cursor</td></tr>
 <tr><td><kbd>Ctrl+F8</kbd></td><td>Remove all tags from the current cell</td></tr>
+<tr><td><kbd>Ctrl+Shift+P</kbd></td><td>Show / hide the document preview (memoQ bilingual documents with a preview)</td></tr>
 <tr><td><kbd>Ctrl+Shift+O</kbd> · <kbd>Ctrl+Shift+S</kbd></td><td>File › Open · Save as</td></tr>
 <tr><td><kbd>Ctrl+Shift+Space</kbd></td><td>Insert a non-breaking space</td></tr>
 <tr><td><kbd>Enter</kbd> / <kbd>Esc</kbd></td><td>Commit / discard text edits in the current segment</td></tr>
@@ -231,7 +241,9 @@ function rowHtml(r){
     ?`<div class="c side-${side} empty" data-side="${side}"></div>`
     :`<div class="c side-${side}" data-side="${side}" contenteditable="true" spellcheck="false" lang="${esc(side==='s'?S.source_lang:S.target_lang)}">${tokHtml(toks)}</div>`;
   const title=`${r.kind}${r.conf&&r.kind==='auto'?' · confidence '+(+r.conf).toFixed(2):''}${r.sp?' · '+r.sp:''}`;
-  return `<div class="row k-${r.kind}${sv?' s'+sv:''}" data-i="${r.i}"><div class="n" title="${esc(title)}">${r.i+1}</div>${cell('s',r.s)}<div class="lk" title="${esc(r.kind)}">${linkHtml(r)}</div>${cell('t',r.t)}<div class="iss">${issHtml(r.f)}</div></div>`;
+  const cms=(r.cm||[]).map(c=>`<div class="cm"><b>Comment</b>${esc(c.text)}${c.who?` <i>${esc(c.who)}</i>`:''}</div>`).join('');
+  const tip=title+(r.who?'\n'+r.who:'');
+  return `<div class="row k-${r.kind}${sv?' s'+sv:''}" data-i="${r.i}"><div class="n" title="${esc(tip)}">${r.i+1}</div>${cell('s',r.s)}<div class="lk" title="${esc(r.kind)}">${linkHtml(r)}</div>${cell('t',r.t)}<div class="iss">${issHtml(r.f)}${cms}</div></div>`;
 }
 function pageRows(){return view.rows.slice(page*PAGE,(page+1)*PAGE)}
 async function loadPage(){
@@ -250,6 +262,7 @@ function stateUi(){
   document.querySelectorAll('header .bar:not(:first-child),#chips,#b-save,#b-undo,#b-redo,#rules').forEach(e=>e.style.display=empty?'none':'');
   if(empty){$('title').textContent='Alignator';$('langs').textContent='';$('grid').innerHTML='<div id="welcome"><b>No file open</b>Use File › Open (Ctrl+Shift+O) to open a memoQ corpus file (.mqxlz).</div>';document.title='Alignator';return}
   $('fin-l').style.display=S.has_finished?'':'none';
+  $('b-pv').style.display=S.has_preview?'':'none';
   $('title').textContent=S.name;$('langs').textContent=`${S.source_lang} → ${S.target_lang} · ${S.total} rows`;
   $('h-s').textContent='Source ('+S.source_lang+')';$('h-t').textContent='Target ('+S.target_lang+')';
   if(document.activeElement!==$('kw'))$('kw').value=S.keywords.join(', ');
@@ -283,6 +296,7 @@ function paintCursor(){
   rowEl(cur.i)?.classList.add('cur');
   if(mark.s!==null)cellEl(mark.s,'s')?.classList.add('marked');
   if(mark.t!==null)cellEl(mark.t,'t')?.classList.add('marked');
+  pvHighlight();
 }
 function focusCell(scroll=true){
   const c=cellEl(cur.i,cur.side)||cellEl(cur.i,cur.side==='s'?'t':'s');
@@ -348,6 +362,31 @@ function format(cell,name){
   const end=r.cloneRange();end.collapse(false);end.insertNode(chip('close',name));
   const st=r.cloneRange();st.collapse(true);st.insertNode(chip('open',name));
   cell.classList.add('dirty');say(`${{b:'Bold',i:'Italic',u:'Underline'}[name]} tags added – press Enter to commit.`);
+}
+
+// ------------------------------------------------------------- preview
+let pvOn=false,pvTimer=null,pvLast=-1;
+const pvDoc=()=>{try{return $('pv-frame').contentDocument}catch(e){return null}};
+function pvHighlight(scroll=true){
+  if(!pvOn)return;const d=pvDoc();if(!d||!d.body)return;
+  d.querySelectorAll('[data-sidx].cur').forEach(e=>e.classList.remove('cur'));
+  const el=d.querySelector(`[data-sidx="${cur.i}"]`);
+  if(el){el.classList.add('cur');if(scroll&&pvLast!==cur.i)el.scrollIntoView({block:'nearest'});pvLast=cur.i}
+}
+async function pvLoad(){
+  if(!pvOn||S.empty)return;
+  const d=await api('/api/preview?side='+$('pv-side').value);
+  const f=$('pv-frame');const old=pvDoc();const y=old&&old.scrollingElement?old.scrollingElement.scrollTop:0;
+  f.onload=()=>{const doc=pvDoc();if(!doc)return;if(doc.scrollingElement)doc.scrollingElement.scrollTop=y;
+    doc.addEventListener('click',e=>{const s=e.target.closest&&e.target.closest('[data-sidx]');if(s){e.preventDefault();goRow(+s.dataset.sidx)}});
+    pvLast=-1;pvHighlight(!y)};
+  f.srcdoc=d.html||'<p style="font:14px sans-serif;color:#777;padding:20px">This file has no document preview.</p>';
+}
+function pvRefresh(){clearTimeout(pvTimer);pvTimer=setTimeout(pvLoad,500)}
+function pvShow(on){
+  pvOn=on&&!S.empty;$('pv').classList.toggle('on',pvOn);$('b-pv').setAttribute('aria-pressed',pvOn);
+  try{localStorage.setItem('alignator.preview',on?'1':'0')}catch(e){}
+  if(pvOn)pvLoad();
 }
 
 // ---------------------------------------------------------------- tags
@@ -434,9 +473,10 @@ function confirmBox(text){ // in-page confirm (no blocking browser dialogs)
   return new Promise(res=>{const m=$('fd-msg');m.innerHTML=`${esc(text)} <button id="cb-y">Yes</button> <button id="cb-n">No</button>`;
     $('cb-y').onclick=()=>{m.textContent='';res(true)};$('cb-n').onclick=()=>{m.textContent='';res(false)};$('cb-y').focus()});
 }
+function pvAuto(){let want=true;try{want=localStorage.getItem('alignator.preview')!=='0'}catch(e){}pvShow(!!S.has_preview&&want)}
 async function startDoc(state){
   S=state;mark={s:null,t:null};cur={i:0,side:'s'};codes.clear();$('q').value='';$('sev').value='0';$('kind').value='';
-  stateUi();await refresh(0);focusCell();
+  stateUi();await refresh(0);focusCell();pvAuto();
 }
 
 // ---------------------------------------------------------- operations
@@ -453,6 +493,7 @@ async function op(name,args,opt={}){
     if(opt.clearMarks!==false&&name!=='edit')mark={s:null,t:null};
     await refresh(cur.i);
     if(!opt.noFocus)focusCell(false);else paintCursor();
+    pvRefresh();
     return d;
   }catch(e){say(e.message,true);throw e}
   finally{busy=false}
@@ -522,6 +563,7 @@ document.addEventListener('keydown',e=>{
   if(e.key==='F1'){handled();$('help').classList.add('on');$('help-close').focus();return}
   if($('fdlg').classList.contains('on')){if(e.key==='Escape'){handled();fdClose()}return}
   if(ctrl&&e.shiftKey&&k==='o'){handled();fdOpen('open');return}
+  if(ctrl&&e.shiftKey&&k==='p'){handled();if(S.has_preview)pvShow(!pvOn);return}
   if(ctrl&&e.shiftKey&&k==='s'){handled();if(!S.empty)fdOpen('saveas');return}
   if(ctrl&&k==='s'){handled();if(!S.empty)save();return}
   if(S.empty)return;
@@ -569,6 +611,12 @@ $('fd-path').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault
 $('fd-name').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();fdSubmit()}});
 $('fd-ok').onclick=()=>fdSubmit();$('fd-cancel').onclick=fdClose;
 $('fdlg').addEventListener('click',e=>{if(e.target===$('fdlg'))fdClose()});
+$('b-pv').onclick=()=>pvShow(!pvOn);$('pv-close').onclick=()=>pvShow(false);$('pv-side').onchange=pvLoad;
+$('pv-bar').addEventListener('mousedown',e=>{if(e.target.closest('select,button'))return;e.preventDefault();
+  const y0=e.clientY,h0=$('pv').getBoundingClientRect().height;$('pv-frame').style.pointerEvents='none';
+  const mv=ev=>{const h=Math.max(80,Math.min(innerHeight-200,h0+(y0-ev.clientY)));document.body.style.setProperty('--pvh',h+'px')};
+  const up=()=>{removeEventListener('mousemove',mv);removeEventListener('mouseup',up);$('pv-frame').style.pointerEvents=''};
+  addEventListener('mousemove',mv);addEventListener('mouseup',up)});
 $('b-save').onclick=save;$('b-undo').onclick=()=>safe(op('undo',{}));$('b-redo').onclick=()=>safe(op('redo',{}));
 $('b-help').onclick=()=>{$('help').classList.add('on');$('help-close').focus()};$('help-close').onclick=()=>$('help').classList.remove('on');
 $('help').addEventListener('click',e=>{if(e.target===$('help'))$('help').classList.remove('on')});
@@ -586,7 +634,7 @@ $('next').onclick=async()=>{await commitCell();page++;await loadPage();$('scroll
 $('goto').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();const n=parseInt(e.target.value,10);if(n>0)goRow(n-1)}});
 window.addEventListener('beforeunload',e=>{if(S.modified||document.querySelector('.c.dirty')){e.preventDefault();e.returnValue=''}});
 
-(async()=>{try{await reloadState();if(S.empty){fdOpen('open');return}await refresh(0);focusCell();say(`Loaded ${S.total} rows. Press F1 for hotkeys.`)}catch(e){say(e.message,true)}})();
+(async()=>{try{await reloadState();if(S.empty){fdOpen('open');return}await refresh(0);focusCell();pvAuto();say(`Loaded ${S.total} rows. Press F1 for hotkeys.`)}catch(e){say(e.message,true)}})();
 }
 </script>
 </body>

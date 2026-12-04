@@ -90,14 +90,20 @@ keeps the original as `corpus.mqxlz.bak`.
 | `Ctrl+S`, `Ctrl+Shift+S`, `Ctrl+Shift+O` | Save, Save as, Open (also in the File menu) |
 | `Alt+↑` / `Alt+↓`, `Tab` | Previous / next row, switch source/target |
 | `F8` / `Shift+F8` | Next / previous issue |
+| `Ctrl+Shift+P` | Document preview on/off |
 | `Ctrl+G`, `Ctrl+F`, `F1` | Go to row, filter, all hotkeys |
 
 Two kinds of memoQ `.mqxlz` files are supported:
 
 * **Alignment pairs** (LiveDocs alignment, e.g. from HTML): every operation above.
-* **Bilingual documents** (LiveDocs, e.g. from Word, with `skeleton.xml`): text
-  and tag editing, Ctrl+B/I/U written as memoQ formatting (`ctype`), `{1}`
-  placeholders, and Ctrl+L to confirm the segment (memoQ status). Split, join
+* **Bilingual documents** (LiveDocs, from .doc/.docx, with `skeleton.xml`):
+  text and tag editing, Ctrl+B/I/U written as memoQ formatting (`ctype`),
+  `{1}` placeholders and Word tags (`rpr`, `bmk`, `tab`), and Ctrl+L to
+  confirm the segment (memoQ status). A **live document preview**
+  (Ctrl+Shift+P) is built from the preview memoQ stores in the file, like
+  memoQ's "Translation preview": it follows the cursor, updates after each
+  edit, and clicking a segment in it jumps to the row. memoQ comments are
+  shown in the issues column (read-only for now) and kept unchanged. Split, join
   and links are not available yet, because memoQ's format for them in this
   file type still needs a sample.
 
