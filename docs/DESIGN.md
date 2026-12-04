@@ -1,0 +1,93 @@
+# Alignator: design notes and roadmap
+
+## Goal
+
+Get bilingual alignments to 100% correct, and get there cheaply. Deterministic
+methods do as much of the work as possible, AI is used where meaning has to be
+understood, and the user always has the final say.
+
+## Architecture
+
+```
+formats/  readers + writers  ──►  model.BiDoc  ◄──  every module works on this
+                                     │
+       check/  (deterministic)  ─────┤
+       semantic/ (embeddings)   ─────┤   → flags, scores, proposed operations
+       llm/    (deep check)     ─────┤
+       align/  (re-aligner)     ─────┤
+       rules/  (batch fixes)    ─────┘
+                                     │
+                cli  /  local web UI (editor)
+```
+
+* **One shared model.** `BiDoc` → `Pair` → `Side` → tokens. Tokens are text
+  or a `Tag` (open, close, ph, ch). Tags are never flattened, so checks can
+  compare them and writers can re-emit them exactly.
+* **Faithful writers.** The `.mqxlz` writer copies unchanged units byte for
+  byte and re-serializes changed units in memoQ's own style. This is verified:
+  re-serializing *every* unit of the fixture gives a byte-identical file.
+* **Edits are operations.** For example `merge_targets(709, 710)`,
+  `move_text(739 → 740, at=char 112)`, `split`, `unlink` and `shift`. All
+  checkers and the AI *propose* operations, and the user accepts or rejects
+  them. Because they are operations, undo/redo, batch accept and a change log
+  come naturally.
+* **Zero required dependencies in the core.** Optional extras add embeddings,
+  LLM clients and the UI.
+
+## The detection ladder (cheap → expensive)
+
+1. **Deterministic** (`check/`, done). Covers empty sides, numbers, tags,
+   structure, length (a robust model learnt per file and widened for short
+   strings), anchors (acronyms, codes, URLs) and shift hints. Shift hints come
+   from hard tokens found in a neighbour, or from a complementary length
+   imbalance between neighbours. Runs in linear time and handles hundreds of
+   thousands of pairs in seconds.
+2. **Semantic similarity** (planned, local, free). A multilingual sentence
+   embedding model (LaBSE or similar, run through ONNX on the CPU) scores every
+   pair. It also scores the alternatives: *s[i] vs t[i] + t[i+1]*, *s[i] vs a
+   prefix or suffix of t[i]*, and so on. This catches the hard case where both
+   segments have plausible lengths but a clause belongs to the neighbour: the
+   similarity of the current pairing drops below that of a re-split. It also
+   drives the re-aligner (point 4).
+3. **LLM deep check** (planned, opt-in). It runs only on windows the cheaper
+   layers flagged, or on the whole file if you ask. `alignator estimate` shows
+   the expected tokens (and cost, with your prices) *before* anything is sent.
+   The LLM gets a numbered window of rows and must return structured
+   operations with a reason, never free text. Supported backends:
+   * Claude API: a small model for routine windows, a larger one for
+     escalations. Prompt caching covers the fixed instructions, and the batch
+     API halves cost for non-urgent runs.
+   * Any OpenAI-compatible local server (Ollama, LM Studio, llama.cpp) for
+     fully local use.
+   * "Off": layers 1–2 only.
+4. **Re-aligner** (planned). For badly broken input, such as PDF extractions,
+   Word files with stray line breaks, or whole regions shifted. Join both sides
+   into continuous text, normalise it, re-segment it and re-align it.
+   Normalising means de-hyphenating, rejoining lines broken by layout,
+   removing page headers, footers and page numbers, and fixing spaces.
+   Re-aligning uses dynamic programming over embedding similarity, allowing
+   1:1, 1:2, 2:1, 0:1 and 1:0 links, as in Bertalign or Vecalign. High-scoring
+   regions are kept as anchors, and only the gaps between anchors are
+   re-aligned. Gaps that stay uncertain go to the LLM.
+
+## Phases
+
+| Phase | Content | Status |
+|---|---|---|
+| 0 | Model, `.mqxlz` reader/writer, deterministic checks, HTML report, token estimate | **done** |
+| 1 | Alignment operations (merge, split, move text, shift) written back to `.mqxlz` that memoQ accepts; embeddings layer; LLM deep check with proposals | next |
+| 2 | Local web UI editor: accept/reject, manual edits with hotkeys, source/target filters, metadata editing, batch rule presets ("usual suspects": unwanted tags, HTML `&nbsp;` → memoQ nbsp, …) | |
+| 3 | Re-aligner for broken or extracted text (PDF, DOCX) | |
+| 4 | Converter: TMX, CSV, MD, XLIFF readers and writers, language and metadata options, keep or strip formatting | |
+| 5 | Windows packaging (single exe or Tauri shell), settings, local-model setup | |
+
+## Open items needing memoQ samples
+
+To write *structural* corrections back into `.mqxlz`, Alignator must produce
+exactly what memoQ produces for a joined or split link (`firstlabel`,
+`lastlabel`, `splitposlist`, `splitjoinbyuser`). Needed: the fixture file
+after these manual fixes in memoQ, exported again:
+
+1. Rows 709 + 710: join the two Czech segments into one link with EN 710.
+2. Rows 739/740: move "Účelem přezkumu je … v tomto procesu." from CS 739 to
+   CS 740.

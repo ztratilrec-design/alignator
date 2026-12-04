@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Alignator report</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#16181c);--ink:light-dark(#111,#e6e6e6);--mut:light-dark(#707070,#9a9a9a);--line:light-dark(#e3e3e3,#2b2e34);--sel:light-dark(#cfe6fb,#203a55);--tag:light-dark(#8f8fd6,#6d6dc0);--nb:light-dark(#d9534f,#c0423e);--link:light-dark(#6fae3a,#79b84a);--hd:light-dark(#f4f5f7,#1e2126);--hi:light-dark(#fde2e1,#4a2020);--md:light-dark(#fff1c2,#4a3d12);--lo:light-dark(#eef3fb,#1f2a3a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 "Segoe UI","Noto Sans",system-ui,sans-serif;overflow-x:clip}
+header{position:sticky;top:0;z-index:5;background:var(--hd);border-bottom:1px solid var(--line);padding:10px 14px;display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center}
+h1{font-size:15px;margin:0;font-weight:600;overflow-wrap:anywhere;flex:1 1 100%}
+.meta{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:13px;color:var(--mut)}
+.meta b{color:var(--ink);font-weight:600}
+.tools{display:flex;gap:8px 12px;align-items:center;flex-wrap:wrap;flex:1 1 100%}
+input[type=search],select{font:inherit;font-size:15px;padding:5px 9px;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--ink);min-height:34px}
+input[type=search]{width:200px}
+button{font:inherit;font-size:13px;padding:5px 10px;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--ink);cursor:pointer;min-height:34px}
+button:disabled{opacity:.4;cursor:default}
+label{font-size:13px;display:flex;gap:5px;align-items:center;cursor:pointer}
+.count{font-size:13px;color:var(--mut)}
+.summary{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font-size:12px;border-radius:10px;padding:2px 9px;border:1px solid var(--line);cursor:pointer;background:var(--bg);color:var(--ink)}
+.chip[aria-pressed=true]{background:var(--sel);border-color:var(--sel)}
+.grid{display:grid;grid-template-columns:52px minmax(0,1fr) 30px minmax(0,1fr)}
+.r{display:contents}
+.r>div{padding:2px 6px;border-bottom:1px solid var(--line);white-space:pre-wrap;overflow-wrap:anywhere}
+.n{text-align:right;color:var(--mut);font-size:12px;background:var(--hd);padding-top:4px!important}
+.k{position:relative;border-bottom:0!important;padding:0!important}
+.k::after{content:"";position:absolute;left:0;right:0;top:50%;border-top:2px solid var(--link)}
+.r.sel>div:not(.k){background:var(--sel)}
+.r.s3>div.s,.r.s3>div.tg{background:var(--hi)}.r.s3 .k::after{border-top:2px dashed var(--nb)}
+.r.s2>div.s,.r.s2>div.tg{background:var(--md)}.r.s2 .k::after{border-color:#e0a100}
+.r.s1>div.s,.r.s1>div.tg{background:var(--lo)}
+.fl{grid-column:2/5;padding:3px 8px 6px!important;font-size:12.5px;color:var(--ink);background:var(--hd)}
+.fl div{margin:1px 0}
+.fl b{font-weight:600;margin-right:4px}
+.fl i{color:var(--mut);font-style:normal}
+.sev3{color:var(--nb)}.sev2{color:#b47f00}.sev1{color:var(--mut)}
+.t{display:inline-block;font-size:11px;line-height:15px;padding:0 7px;margin:0 1px;color:#fff;background:var(--tag);vertical-align:1px;white-space:nowrap;cursor:help}
+.t.open{clip-path:polygon(0 0,calc(100% - 6px) 0,100% 50%,calc(100% - 6px) 100%,0 100%);padding-right:10px}
+.t.close{clip-path:polygon(6px 0,100% 0,100% 100%,6px 100%,0 50%);padding-left:10px}
+.t.ph{border-radius:3px}
+.t.ch{background:var(--nb);border-radius:8px}
+.sp{color:var(--mut)}
+.gap{grid-column:1/5;text-align:center;color:var(--mut);font-size:12px;padding:4px!important;background:var(--hd)}
+.pager{display:flex;gap:8px;align-items:center;justify-content:center;padding:12px}
+.note{font-size:12px;color:var(--mut);padding:8px 14px}
+@media(max-width:600px){.grid{grid-template-columns:34px minmax(0,1fr) 12px minmax(0,1fr)}.r>div{font-size:13px;padding:2px 3px}input[type=search]{width:100%}}
+</style>
+</head>
+<body>
+<header>
+<h1 id="title"></h1>
+<div class="meta" id="meta"></div>
+<div class="tools">
+<input type="search" id="q" placeholder="Filter source / target" aria-label="Filter">
+<select id="side" aria-label="Search in"><option value="b">both sides</option><option value="s">source only</option><option value="t">target only</option></select>
+<select id="sev" aria-label="Severity"><option value="0">all rows</option><option value="1" selected>flagged rows</option><option value="2">medium + high</option><option value="3">high only</option></select>
+<label><input type="checkbox" id="ctx" checked> context</label>
+<label><input type="checkbox" id="sp" checked> show spaces</label>
+<span class="count" id="cnt"></span>
+</div>
+<div class="summary" id="sum"></div>
+</header>
+<main class="grid" id="g"></main>
+<div class="pager"><button id="prev">Previous</button><span class="count" id="pg"></span><button id="next">Next</button></div>
+<p class="note" id="note"></p>
+<script id="data" type="application/json">/*DATA*/</script>
+<script>
+{
+const R=JSON.parse(document.getElementById('data').textContent);
+const D=R.rows, PAGE=400;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let dots=true,page=0,codes=new Set(),view=[];
+const seg=a=>a.map(t=>typeof t==='string'?(dots?esc(t).replace(/ /g,'<span class="sp">·</span>​').replace(/ /g,'<span class="t ch" title="U+00A0">nbsp</span>'):esc(t)):`<span class="t ${esc(t[0])}" title="${esc(t[2])}">${esc(t[1])}</span>`).join('');
+const plain=a=>a.map(t=>typeof t==='string'?t:'').join('').toLowerCase();
+const PS=D.map(r=>plain(r.s)),PT=D.map(r=>plain(r.t));
+const sevOf=r=>r.f.reduce((m,f)=>Math.max(m,f[1]),0);
+$('title').textContent=R.name;
+$('meta').innerHTML=[['Source',R.source_lang],['Target',R.target_lang],['Description',R.description||'—'],['Keywords',R.keywords.join(', ')||'—'],['Pairs',R.total]].map(([k,v])=>`<span>${esc(k)}: <b>${esc(v)}</b></span>`).join('');
+const cc={};D.forEach(r=>r.f.forEach(f=>cc[f[0]]=(cc[f[0]]||0)+1));
+$('sum').innerHTML=Object.entries(cc).sort((a,b)=>b[1]-a[1]).map(([c,n])=>`<button class="chip" data-c="${esc(c)}" aria-pressed="false">${esc(c)} ${n}</button>`).join('')||'<span class="count">No issues found.</span>';
+$('note').textContent=R.note||'';
+const rowHtml=i=>{const r=D[i],sv=sevOf(r);
+let h=`<div class="r${sv?' s'+sv:''}" data-i="${i}"><div class="n" title="${esc(r.sp||'')}">${esc(r.id)}</div><div class="s" lang="${esc(R.source_lang)}">${seg(r.s)}</div><div class="k"></div><div class="tg" lang="${esc(R.target_lang)}">${seg(r.t)}</div>`;
+if(r.f.length)h+=`<div class="fl">${r.f.map(f=>`<div><b class="sev${f[1]}">${esc(f[0])}</b>${esc(f[2])}${f[3]?` <i>→ ${esc(f[3])}</i>`:''}</div>`).join('')}</div>`;
+return h+'</div>'};
+const apply=()=>{const v=$('q').value.trim().toLowerCase(),side=$('side').value,min=+$('sev').value,ctx=$('ctx').checked&&min>0;
+const hit=D.map((r,i)=>{if(v&&!((side!=='t'&&PS[i].includes(v))||(side!=='s'&&PT[i].includes(v))))return false;
+if(min>0){const fs=codes.size?r.f.filter(f=>codes.has(f[0])):r.f;if(!fs.some(f=>f[1]>=min))return false}return true});
+const keep=new Set();hit.forEach((h,i)=>{if(!h)return;keep.add(i);if(ctx){keep.add(i-1);keep.add(i+1)}});
+view=[...keep].filter(i=>i>=0&&i<D.length).sort((a,b)=>a-b);
+$('cnt').textContent=`${hit.filter(Boolean).length} matching / ${D.length} rows`;page=0;render()};
+const render=()=>{const pages=Math.max(1,Math.ceil(view.length/PAGE));page=Math.min(page,pages-1);
+const sl=view.slice(page*PAGE,(page+1)*PAGE);let h='',last=null;
+for(const i of sl){if(last!==null&&i>last+1)h+=`<div class="gap">…</div>`;h+=rowHtml(i);last=i}
+$('g').innerHTML=h||'<div class="gap">No rows match.</div>';$('pg').textContent=`page ${page+1} / ${pages}`;$('prev').disabled=page===0;$('next').disabled=page>=pages-1};
+$('q').addEventListener('input',apply);['side','sev','ctx'].forEach(id=>$(id).addEventListener('change',apply));
+$('sp').addEventListener('change',e=>{dots=e.target.checked;render()});
+$('prev').addEventListener('click',()=>{page--;render();scrollTo(0,0)});$('next').addEventListener('click',()=>{page++;render();scrollTo(0,0)});
+$('sum').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;const c=b.dataset.c;codes.has(c)?codes.delete(c):codes.add(c);b.setAttribute('aria-pressed',codes.has(c));if(+$('sev').value===0)$('sev').value='1';apply()});
+$('g').addEventListener('click',e=>{const r=e.target.closest('.r');if(!r)return;$('g').querySelector('.r.sel')?.classList.remove('sel');r.classList.add('sel')});
+apply();
+}
+</script>
+</body>
+</html>
