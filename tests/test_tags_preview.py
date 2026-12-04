@@ -55,3 +55,40 @@ def test_live_preview(name):
     h = preview.render(d, "t")
     assert h and h.count("data-sidx=") == len(d.pairs) and "LAB1<" not in h and "<script" not in h.lower()
     assert preview.render(d, "s") != h
+
+
+def _zip_preview(files: dict) -> bytes:
+    import base64
+    import io
+    import zipfile
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        for n, t in files.items():
+            z.writestr(n, t)
+    return (b'<mq:externalparts xmlns:mq="MQXliff-ExternalParts"><mq:preview>'
+            + base64.b64encode(buf.getvalue()) + b"</mq:preview></mq:externalparts>")
+
+
+def test_table_preview_parts_css_and_bullets():
+    from alignator.model import BiDoc, Pair, Side
+    head = '<html><head><link href="TMXPreview.css" rel="stylesheet" /></head><body>'
+    page0 = head + '<p><span style="font-family:Symbol"></span></p><td><span data-labIdx="0" x="y">LAB0</span></td></body></html>'
+    page1 = '<html><head></head><body><td><span data-labIdx="1">LAB1</span></td></body></html>'
+    skel = _zip_preview({"doc0.html": page0, "doc1.htmlp": page1, "doc0.repl": "",
+                         "TMXPreview.css": "tr.source{background:#d6e3bc;background-image:url(file:///x.png)}"})
+    pairs = [Pair(str(i), Side(["src"]), Side([f"target {i}"]), {"mq:firstlabel": str(i)}) for i in range(2)]
+    d = BiDoc("x", "en", "cs", pairs, container={"others": {"skeleton.xml": skel}})
+    h = preview.render(d, "t")
+    assert 'data-sidx="0">target 0<' in h and 'data-sidx="1">target 1<' in h
+    assert "•" in h and "#d6e3bc" in h and "file:" not in h and "<link" not in h
+
+
+def test_text_quotes_and_tagged_whitespace_written_as_memoq_does():
+    unit = ('<trans-unit id="2">\n<source>Hodnota (dále jen "cena")</source>\n<target>Value ("price")</target>\n'
+            '<mq:sourcemeta mq:id="a" mq:firstlabel="2" mq:lastlabel="2" mq:structpos="1"><mq:startingws xml:space="preserve" />\n'
+            '<mq:endingws xml:space="preserve"><bpt id="1" ctype="bold">{}</bpt> <ept id="1">{}</ept></mq:endingws>\n'
+            '<mq:splitposlist /></mq:sourcemeta>\n</trans-unit>')
+    p = mqxlz.parse_unit(unit)
+    p.source.changed = True
+    assert p.source.meta["endingws"] == " "
+    assert mqxlz.serialize_unit(p, "\n") == unit

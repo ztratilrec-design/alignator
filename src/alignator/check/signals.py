@@ -87,6 +87,23 @@ def _months_to_numbers(text: str) -> str:
     return _MONTH_RE.sub(rep, text)
 
 
+# Number words 2-12 (EN/DE/CS). "one"/"ein"/"jeden" are left out: too often
+# pronouns or articles.
+_NUM_WORDS = {
+    2: "two zwei dva dvě", 3: "three drei tři", 4: "four vier čtyři", 5: "five fünf pět",
+    6: "six sechs šest", 7: "seven sieben sedm", 8: "eight acht osm", 9: "nine neun devět",
+    10: "ten zehn deset", 11: "eleven elf jedenáct", 12: "twelve zwölf dvanáct",
+}
+_WORD_NUM = {w: str(n) for n, ws in _NUM_WORDS.items() for w in ws.split()}
+_NUMWORD_RE = re.compile(r"\b(" + "|".join(sorted(_WORD_NUM, key=len, reverse=True)) + r")\b", re.I)
+
+
+def number_words(text: str) -> Counter:
+    """Numbers written as words: used only to excuse a digit missing on the
+    other side ("5 let" / "five years"), never to raise a flag."""
+    return Counter(_WORD_NUM[w.lower()] for w in _NUMWORD_RE.findall(text))
+
+
 def numbers(text: str) -> Counter:
     text = _months_to_numbers(text)
     return Counter(re.sub(r"\D", "", n) for n in _NUM_RE.findall(text))
@@ -201,8 +218,20 @@ class Checker:
             return r
 
         sn, tn = self.src_num[i], self.tgt_num[i]
-        if sn != tn:
-            miss, extra = sn - tn, tn - sn
+        # Same values, different counts: usually a repeated date part left out
+        # in one language ("31. 12. 2025 a 31. 12. 2024" / "31 December 2025 and 2024").
+        miss, extra = sn - tn, tn - sn
+        if miss or extra:
+            if set(sn) == set(tn):
+                # Same values, different counts: a repeated day/month left out in one
+                # language ("31. 12. 2025 a 31. 12. 2024" / "31 December 2025 and 2024")
+                # is fine; a repeated year or amount that went missing is not.
+                small = lambda k: len(k) <= 2
+                miss = Counter({k: v for k, v in miss.items() if not small(k)})
+                extra = Counter({k: v for k, v in extra.items() if not small(k)})
+            miss -= number_words(t)
+            extra -= number_words(s)
+        if miss or extra:
             msg = []
             if miss:
                 msg.append(f"missing in target: {_fmt(miss)}")
@@ -323,7 +352,9 @@ class Checker:
 
         s_key = key(i, "s")
         t_key = key(i, "t")
-        moved = s_key - t_key
+        # what the target lacks; a repeated day/month that exists in the target anyway does not count
+        moved = Counter({k: v for k, v in (s_key - t_key).items()
+                         if not (k.isdigit() and len(k) <= 2 and k in t_key)})
         # A single lost acronym is weak evidence; demand a number or two tokens.
         if not moved or (sum(moved.values()) < 2 and not (self.src_num[i] - self.tgt_num[i])):
             return None

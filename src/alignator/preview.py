@@ -19,7 +19,18 @@ import zipfile
 
 from .model import BiDoc, Tag
 
-_LAB_RE = re.compile(r'<span data-labIdx="(\d+)">LAB\d+</span>')
+_LAB_RE = re.compile(r'<span data-labIdx="(\d+)"[^>]*>LAB\d+</span>')
+_PART_RE = re.compile(r"^doc(\d*)\.html?p?$")
+_BODY_RE = re.compile(r"<body\b[^>]*>(.*)</body>", re.S | re.I)
+# Word bullets and symbols use Private Use Area code points of the Symbol /
+# Wingdings fonts, which browsers do not have: map them to Unicode.
+PUA_MAP = {
+    "\uf0b7": "•", "\uf0a7": "▪", "\uf06e": "■", "\uf06f": "□", "\uf071": "❑", "\uf076": "❖",
+    "\uf0d8": "➢", "\uf0fc": "✓", "\uf0fb": "✗", "\uf0e0": "→", "\uf0e8": "➔", "\uf0a8": "□",
+    "\uf0a0": "\u00a0", "\uf02d": "–", "\uf0be": "—", "\uf0b0": "°", "\uf0d7": "·", "\uf0f0": "⇨",
+    "\uf06c": "●", "\uf075": "◆", "\uf0a4": "◉", "\uf0ab": "★", "\uf04a": "☺",
+}
+_PUA_RE = re.compile("[" + "".join(PUA_MAP) + "]")
 _WS_RE = re.compile(r"<mq:(startingws|endingws)\b[^>]*?(?:/>|>(.*?)</mq:\1>)", re.S)
 _INLINE_RE = re.compile(r"<(bpt|ept|ph|it|x)\b[^>]*?(?:/>|>.*?</\1>)", re.S)
 FORMAT_HTML = {"b": "b", "i": "i", "u": "u", "sup": "sup", "sub": "sub", "strong": "b", "em": "i"}
@@ -34,7 +45,11 @@ body{margin:16px 22px}
 
 
 def template(doc: BiDoc) -> str | None:
-    """The sanitized layout template, or None if the file has no preview."""
+    """The sanitized layout template, or None if the file has no preview.
+
+    Word files have one doc.html; CSV/Excel/TMX files have doc0.html (and,
+    for longer files, further parts doc1.htmlp, doc2.htmlp ...) plus a
+    stylesheet. Parts are joined, the stylesheet is inlined."""
     if "preview_tpl" in doc.container:
         return doc.container["preview_tpl"]
     tpl = None
@@ -44,12 +59,45 @@ def template(doc: BiDoc) -> str | None:
         if m:
             try:
                 z = zipfile.ZipFile(io.BytesIO(base64.b64decode(m.group(1))))
-                if "doc.html" in z.namelist():
-                    tpl = sanitize(z.read("doc.html").decode("utf-8-sig", "replace"))
+                tpl = _assemble(z)
             except (zipfile.BadZipFile, ValueError):
                 tpl = None
     doc.container["preview_tpl"] = tpl
     return tpl
+
+
+def _assemble(z: zipfile.ZipFile) -> str | None:
+    names = z.namelist()
+    parts: dict[int, str] = {}
+    for n in names:
+        m = _PART_RE.match(n)
+        if not m or n.endswith(".repl"):
+            continue
+        k = int(m.group(1) or 0)
+        # prefer docN.html; docN.htmlp is the same page without <base>
+        if k not in parts or n.endswith(".html"):
+            parts[k] = n
+    if not parts:
+        return None
+    pages = [z.read(parts[k]).decode("utf-8-sig", "replace") for k in sorted(parts)]
+    h = pages[0]
+    extra = "".join((_BODY_RE.search(p) or [None, ""])[1] for p in pages[1:])
+    if extra:
+        i = h.lower().rfind("</body>")
+        h = h[:i] + extra + h[i:] if i >= 0 else h + extra
+    css = "".join(z.read(n).decode("utf-8-sig", "replace") for n in names if n.lower().endswith(".css"))
+    h = sanitize(h)
+    h = _PUA_RE.sub(lambda m: PUA_MAP[m.group(0)], h)
+    if css:
+        style = "<style>" + sanitize_css(css) + "</style>"
+        h = h.replace("</head>", style + "</head>", 1) if "</head>" in h else style + h
+    return h
+
+
+def sanitize_css(css: str) -> str:
+    css = re.sub(r"@import[^;]*;", "", css, flags=re.I)
+    css = re.sub(r"url\((?!['\"]?data:image/)[^)]*\)", "none", css, flags=re.I)
+    return css.replace("</", "<\\/")
 
 
 def sanitize(h: str) -> str:

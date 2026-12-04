@@ -49,12 +49,17 @@ def unescape(s: str) -> str:
 
 
 def escape_text(s: str) -> str:
-    # memoQ escapes & < > and " in element content; apostrophes stay raw.
-    return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
+    # memoQ escapes & < > in element content; quotes and apostrophes stay raw
+    return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def escape_tag(s: str) -> str:
+    # ...but inside inline tags (<bpt>&lt;a href=&quot;..&quot;&gt;</bpt>) quotes are escaped
+    return escape_text(s).replace('"', "&quot;")
 
 
 def escape_attr(s: str) -> str:
-    return escape_text(s)
+    return escape_text(s).replace('"', "&quot;")
 
 
 def _attrs(s: str) -> dict[str, str]:
@@ -173,31 +178,31 @@ def serialize_inline(tokens: list[Token], style: str = "html") -> str:
             id_style = style == "ctype" or "ctype" in a
         if t.kind == "ch":
             val = escape_attr(a.get("val", t.name))
-            out.append(f'<ph id="{new_id()}">{escape_text(f"<mq:ch val=\"{val}\" />")}</ph>')
+            out.append(f'<ph id="{new_id()}">{escape_tag(f"<mq:ch val=\"{val}\" />")}</ph>')
         elif t.kind == "open":
             i = new_id(a.get("id"))
             if id_style:
                 stack.append((pk, i, 0))
                 ct = f' ctype="{ctype}"' if ctype else ""
-                out.append(f'<bpt id="{i}"{ct}>{escape_text(t.content or "{}")}</bpt>')
+                out.append(f'<bpt id="{i}"{ct}>{escape_tag(t.content or "{}")}</bpt>')
             else:
                 r = new_rid()
                 stack.append((pk, i, r))
-                out.append(f'<bpt id="{i}" rid="{r}">{escape_text(t.content)}</bpt>')
+                out.append(f'<bpt id="{i}" rid="{r}">{escape_tag(t.content)}</bpt>')
         elif t.kind == "close":
             match = next((x for x in reversed(stack) if x[0] == pk), None)
             if match:
                 stack.remove(match)
             if id_style:
                 i = match[1] if match else new_id(a.get("id"))
-                out.append(f'<ept id="{i}">{escape_text(t.content or "{}")}</ept>')
+                out.append(f'<ept id="{i}">{escape_tag(t.content or "{}")}</ept>')
             else:
                 r = match[2] if match else new_rid()
-                out.append(f'<ept id="{new_id(a.get("id"))}" rid="{r}">{escape_text(t.content)}</ept>')
+                out.append(f'<ept id="{new_id(a.get("id"))}" rid="{r}">{escape_tag(t.content)}</ept>')
         elif a.get("elem") == "x":
             out.append(f'<x id="{new_id(a.get("id"))}" />')
         else:
-            out.append(f'<ph id="{new_id(a.get("id"))}">{escape_text(t.content)}</ph>')
+            out.append(f'<ph id="{new_id(a.get("id"))}">{escape_tag(t.content)}</ph>')
     return "".join(out)
 
 
@@ -221,13 +226,20 @@ def _side(unit: str, which: str) -> Side:
         meta = {k.removeprefix("mq:"): v for k, v in _attrs(mm.group(1)).items()}
         for ws, r in _WS_RE.items():
             w = r.search(raw_meta)
-            meta[ws] = unescape(w.group(1) or "") if w else ""
+            inner = (w.group(1) or "") if w else ""
+            meta[ws] = _ws_text(inner)
+            if "<" in inner:   # whitespace wrapped in tags (e.g. bold): keep the XML
+                meta["raw_" + ws] = inner
         meta["splitpos"] = [int(x) for x in _SP_RE.findall(raw_meta)]
     return Side(tokens=tokens, meta=meta, raw_meta=raw_meta)
 
 
 _META_KEYS = ("id", "firstlabel", "lastlabel", "structpos")
-_META_SPECIAL = ("startingws", "endingws", "splitpos")
+_META_SPECIAL = ("startingws", "endingws", "splitpos", "raw_startingws", "raw_endingws")
+
+
+def _ws_text(inner: str) -> str:
+    return unescape(_INLINE_RE.sub("", inner)) if "<" in inner else unescape(inner)
 
 
 def serialize_meta(side: Side, which: str, nl: str) -> str:
@@ -238,6 +250,9 @@ def serialize_meta(side: Side, which: str, nl: str) -> str:
 
     def ws(name: str) -> str:
         v = m.get(name, "")
+        raw = m.get("raw_" + name)
+        if raw is not None and _ws_text(raw) == v:
+            return f'<mq:{name} xml:space="preserve">{raw}</mq:{name}>'
         return (f'<mq:{name} xml:space="preserve">{escape_text(v)}</mq:{name}>' if v
                 else f'<mq:{name} xml:space="preserve" />')
 
@@ -300,9 +315,15 @@ def _parse_header(prefix: str, doc: BiDoc) -> None:
 
 
 def _write_header(prefix: str, doc: BiDoc, nl: str) -> str:
+    # memoQ writes <mq:description>text</mq:description> (no xml:space), and an
+    # empty keyword list as either <mq:keywords /> or <mq:keywords></mq:keywords>:
+    # follow whatever the file already uses
     kw = "".join(f'{nl}<mq:keyword xml:space="preserve">{escape_text(k)}</mq:keyword>' for k in doc.keywords)
-    kw_block = f"<mq:keywords>{kw}</mq:keywords>" if doc.keywords else "<mq:keywords />"
-    desc = (f'<mq:description xml:space="preserve">{escape_text(doc.description)}</mq:description>'
+    empty_kw = "<mq:keywords></mq:keywords>" if "<mq:keywords></mq:keywords>" in prefix else "<mq:keywords />"
+    kw_block = f"<mq:keywords>{kw}</mq:keywords>" if doc.keywords else empty_kw
+    old_desc = re.search(r"<mq:description\b([^>]*?)(/?)>", prefix)
+    d_attr = old_desc.group(1) if old_desc and old_desc.group(2) == "" else ""
+    desc = (f'<mq:description{d_attr}>{escape_text(doc.description)}</mq:description>'
             if doc.description else "<mq:description />")
     fin = "true" if doc.finished else "false"
     prefix = re.sub(r'(<file\b[^>]*?\bmq:finished=")[^"]*"', lambda m: m.group(1) + fin + '"', prefix, count=1)

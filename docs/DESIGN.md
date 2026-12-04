@@ -124,8 +124,22 @@ Learnt from the v2 fixture, which was edited by hand in memoQ 12.0:
   of each `mq:firstlabel` (plus the unit-level start/end whitespace), after
   removing scripts, event handlers and external references. The frame is
   sandboxed.
-* Comments: `<mq:comment>` elements in the unit are shown read-only and kept
-  verbatim. A real sample with comments is still needed to edit them.
+* CSV, Excel (bilingual) and TMX imports produce the same bilingual format.
+  Their preview is a table (`doc0.html` with a stylesheet, labels counted
+  from 0). Longer files split it into `doc1.htmlp`, `doc2.htmlp` and so on,
+  which Alignator joins. Word bullets use Symbol/Wingdings private-use code
+  points (U+F0B7 …), which Alignator maps to Unicode (•, ▪, ➢ …).
+* Excel *alignments* (two .xlsx files) are ordinary alignment pairs
+  (`structpos` is the cell index). Their per-side whitespace can contain
+  tags (`<mq:endingws><bpt ctype="bold">{}</bpt> <ept>…`), which is kept as
+  XML.
+* Escaping: segment text escapes only `& < >`, so quotes stay raw. Inside
+  inline tags (`<bpt>&lt;a href=&quot;…`), quotes are escaped. The
+  description is written without `xml:space`.
+* Comments: memoQ row comments (the speech-bubble icons in memoQ) are **not
+  included** in .mqxlz exports; none of the eight sample files has any.
+  `<mq:comment>` elements, if a file ever has them, are shown read-only and
+  kept verbatim.
 * Open item: how memoQ stores split and join in this file type.
 
 ### Tag styles when Alignator creates or copies a tag
