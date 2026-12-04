@@ -81,6 +81,7 @@ class Pair:
     attrs: dict[str, str] = field(default_factory=dict)
     raw: str = ""        # original serialized unit, if read from a file
     dirty: bool = False  # set when the pair was changed and must be re-serialized
+    extra: list = field(default_factory=list)  # other unit-level XML, kept verbatim
 
 
 LINK_KINDS = ("auto", "confirmed", "unlinked", "cross", "insertion")
@@ -96,7 +97,8 @@ def link_kind(p: "Pair") -> str:
     insertion  -- one side only, explicitly marked as having no equivalent
     """
     if p.source.present and p.target.present:
-        return "confirmed" if p.attrs.get("mq:type") == "Confirmed" else "auto"
+        confirmed = p.attrs.get("mq:type") == "Confirmed" or p.attrs.get("mq:status") == "Confirmed"
+        return "confirmed" if confirmed else "auto"
     cp = p.attrs.get("mq:crosspair")
     if cp:
         own = (p.source if p.source.present else p.target).meta.get("id")

@@ -120,7 +120,7 @@ def main(argv: list[str] | None = None) -> int:
     s.set_defaults(fn=cmd_estimate)
 
     s = sub.add_parser("edit", help="open the alignment editor (local, in your browser)")
-    s.add_argument("file")
+    s.add_argument("file", nargs="?", help="file to open (or use File > Open in the editor)")
     s.add_argument("--port", type=int, default=0, help="port on 127.0.0.1 (default: any free port)")
     s.add_argument("--no-browser", action="store_true", help="only print the address")
     s.add_argument("--window", action="store_true", help="open in a native window (needs: pip install pywebview)")

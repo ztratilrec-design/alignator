@@ -100,6 +100,28 @@ Learnt from the v2 fixture, which was edited by hand in memoQ 12.0:
 | "Alignment is finished" | `mq:finished="true"` on `<file>` |
 | memoQ nbsp | the character U+00A0 in the text; `<ph>&lt;mq:ch val="nbsp" /&gt;</ph>` is an nbsp *tag* that came from the HTML |
 
-Open item: memoQ's own markup for bold/italic/underline. For now, Ctrl+B/I/U
-insert `<b>`/`<i>`/`<u>` tag pairs, which suits HTML-based documents. A
-sample exported from memoQ will settle this.
+### Bilingual documents (`MQXliff-BiLingRefDoc`, e.g. from Word)
+
+* One unit per segment pair. The `id` is a GUID (never renumbered), there is
+  `mq:status` (Confirmed / NotConfirmed), and `mq:firstlabel`/`mq:lastlabel`
+  sit on the unit. There is no per-side meta.
+* Whitespace after a segment is a unit-level `<mq:endingws>`, which can itself
+  contain tags. Alignator keeps it verbatim.
+* Formatting: `<bpt id="1" ctype="bold|italic|underlined">{}</bpt>` …
+  `<ept id="1">{}</ept>`. The pair shares the id, and there is no rid.
+* Numbered inline tags (shown as `{1}` in memoQ): `<x id="2" />`.
+* `skeleton.xml` (the original document) sits beside `document.mqxliff` in the
+  ZIP and is written back unchanged.
+* Open item: how memoQ stores split and join in this file type.
+
+### Tag styles when Alignator creates or copies a tag
+
+* HTML-style files: `<bpt id rid>`, with the pair linked by rid.
+* ctype-style files: the pair shares the id.
+* A tag copied from the source (F9 / Alt+F9) keeps its source id when that id
+  is free in the target, as memoQ matches tags by id.
+
+Earlier open item, now settled by the Word sample: memoQ's own markup for
+bold/italic/underline is `ctype`. Ctrl+B/I/U write
+`ctype` tags in files that use them (Word-based) and `<b>`/`<i>`/`<u>` in
+HTML-based files.

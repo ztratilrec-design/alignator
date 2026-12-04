@@ -107,3 +107,14 @@ def test_split_join_roundtrip():
     ed.split(738, "t", 146)
     ed.join(738, "t")
     assert doc.pairs[738].target.plain() == before
+
+
+def test_copy_source_tags_html_style():
+    from alignator.server import _from_client
+    doc = mqxlz.read(V1)
+    ed = Editor(doc, user="t")
+    i = next(k for k, p in enumerate(doc.pairs) if p.source.plain() == "Developments in cross-currency settlement in TIPS")
+    src, tgt = doc.pairs[i].source.tokens, doc.pairs[i].target.tokens
+    ed.edit(i, "t", _from_client([{"src": 0}, "Vývoj v TIPS", {"src": 2}], tgt, src, "html"))
+    xml = mqxlz.serialize_inline(doc.pairs[i].target.tokens, "html")
+    assert xml == '<bpt id="1" rid="1">&lt;em&gt;</bpt>Vývoj v TIPS<ept id="2" rid="1">&lt;/em&gt;</ept>'

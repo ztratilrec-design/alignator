@@ -67,7 +67,8 @@ class Session:
                 "undo": ed.undo_stack[-1][0] if ed.undo_stack else None,
                 "redo": ed.redo_stack[-1][0] if ed.redo_stack else None,
                 "codes": dict(codes.most_common()), "kinds": dict(kinds), "user": ed.user,
-                "version": __version__}
+                "version": __version__, "flavor": d.container.get("flavor", "alignment"),
+                "has_finished": 'mq:finished="' in d.container.get("prefix", "")[:3000]}
 
     def view(self, q: str, side: str, sev: int, codes: set[str], kinds: set[str], ctx: int) -> dict:
         q = q.lower()
@@ -137,7 +138,9 @@ class Session:
             i = int(a["i"])
             p = self.doc.pairs[i]
             old = (p.source if side == "s" else p.target).tokens
-            return ed.edit(i, side, _from_client(a["tokens"], old))
+            other = (p.target if side == "s" else p.source).tokens
+            style = self.doc.container.get("style", "html")
+            return ed.edit(i, side, _from_client(a["tokens"], old, other, style))
         if name == "nbsp":
             return ed.nbsp_to_char(a.get("rows"))
         if name == "header":
@@ -164,13 +167,73 @@ class Session:
         return str(target)
 
 
+SUPPORTED = (".mqxlz",)
+
+
+class App:
+    """Holds the open document (if any) and serves File > Open / Save as."""
+
+    def __init__(self, session: Session | None = None, user: str | None = None, start_dir: str | None = None):
+        self.session = session
+        self.user = user
+        self.last_dir = str(session.path.parent) if session else (start_dir or str(Path.home()))
+        self.lock = threading.RLock()
+
+    def state(self) -> dict:
+        if self.session is None:
+            return {"empty": True, "dir": self.last_dir, "version": __version__}
+        st = self.session.state()
+        st["dir"] = self.last_dir
+        return st
+
+    def open(self, path: str, force: bool = False) -> dict:
+        p = Path(path).expanduser()
+        if not p.is_file():
+            raise OpError(f"File not found: {p}")
+        if p.suffix.lower() not in SUPPORTED:
+            raise OpError(f"Unsupported file type: {p.suffix} (supported: {', '.join(SUPPORTED)})")
+        if self.session and self.session.editor.modified and not force:
+            raise OpError("UNSAVED")
+        self.session = Session(str(p), user=self.user)
+        self.last_dir = str(p.parent)
+        return self.state()
+
+    def ls(self, path: str | None) -> dict:
+        base = Path(path).expanduser() if path else Path(self.last_dir)
+        if not base.is_dir():
+            base = Path.home()
+        base = base.resolve()
+        dirs, files = [], []
+        try:
+            for e in sorted(base.iterdir(), key=lambda x: x.name.lower()):
+                if e.name.startswith("."):
+                    continue
+                try:
+                    if e.is_dir():
+                        dirs.append(e.name)
+                    elif e.suffix.lower() in SUPPORTED:
+                        files.append({"name": e.name, "size": e.stat().st_size})
+                except OSError:
+                    continue
+        except OSError as ex:
+            raise OpError(f"Cannot read folder: {ex}")
+        drives = []
+        if sys.platform.startswith("win"):
+            import string
+            drives = [f"{d}:\\" for d in string.ascii_uppercase if os.path.exists(f"{d}:\\")]
+        parent = str(base.parent) if base.parent != base else None
+        return {"path": str(base), "parent": parent, "dirs": dirs, "files": files, "drives": drives,
+                "sep": os.sep}
+
+
 def _tokens(side) -> list:
     return [t if isinstance(t, str) else [t.kind, t.name, t.content] for t in side.tokens]
 
 
-def _from_client(items: list, old: list) -> list:
-    """Client tokens: text strings, {"k": n} = n-th token of the old segment
-    (an existing tag), {"new": "open"|"close", "name": "b"} = new formatting tag."""
+def _from_client(items: list, old: list, other: list | None = None, style: str = "html") -> list:
+    """Client tokens: text strings; {"k": n} = n-th token of the old segment
+    (an existing tag); {"src": n} = copy of the n-th token of the other side
+    (F9 / Alt+F9); {"new": "open"|"close", "name": "b"} = new formatting tag."""
     out = []
     for x in items:
         if isinstance(x, str):
@@ -180,18 +243,36 @@ def _from_client(items: list, old: list) -> list:
             if not isinstance(t, Tag):
                 raise OpError("Invalid tag reference.")
             out.append(t)
+        elif "src" in x:
+            t = (other or [])[int(x["src"])]
+            if not isinstance(t, Tag):
+                raise OpError("Invalid tag reference.")
+            a = {k: v for k, v in t.attrs.items() if k in ("elem", "ctype", "id")}
+            a["pk"] = "src:" + (t.attrs.get("rid") or t.attrs.get("id") or t.name)
+            a["pair"] = "rid" if "rid" in t.attrs else "id"   # how the source pairs bpt/ept
+            out.append(Tag(kind=t.kind, name=t.name, content=t.content, attrs=a))
         elif x.get("new") in ("open", "close"):
             name = FORMAT_TAGS.get(x.get("name"))
             if not name:
                 raise OpError("Unknown formatting.")
-            content = f"<{name}>" if x["new"] == "open" else f"</{name}>"
+            if style == "ctype":
+                content = "{}"
+            else:
+                content = f"<{name}>" if x["new"] == "open" else f"</{name}>"
             out.append(Tag(kind=x["new"], name=name, content=content))
     return out
 
 
 # ------------------------------------------------------------------ HTTP
-def make_handler(session: Session):
+def make_handler(app):
+    if isinstance(app, Session):
+        app = App(app)
     page = resources.files("alignator.editor").joinpath("editor.html").read_bytes()
+
+    def need():
+        if app.session is None:
+            raise OpError("No file is open. Use File > Open.")
+        return app.session
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "Alignator/" + __version__
@@ -236,14 +317,19 @@ def make_handler(session: Session):
                 self.wfile.write(page)
                 return
             qs = {k: v[0] for k, v in parse_qs(u.query).items()}
-            with session.lock:
-                if u.path == "/api/state":
-                    return self._json(session.state())
-                if u.path == "/api/view":
-                    codes = set(filter(None, qs.get("codes", "").split(",")))
-                    kinds = set(filter(None, qs.get("kinds", "").split(",")))
-                    return self._json(session.view(qs.get("q", ""), qs.get("side", "b"), int(qs.get("sev", 0)),
-                                                   codes, kinds, int(qs.get("ctx", 0))))
+            try:
+                with app.lock:
+                    if u.path == "/api/state":
+                        return self._json(app.state())
+                    if u.path == "/api/ls":
+                        return self._json(app.ls(qs.get("path")))
+                    if u.path == "/api/view":
+                        codes = set(filter(None, qs.get("codes", "").split(",")))
+                        kinds = set(filter(None, qs.get("kinds", "").split(",")))
+                        return self._json(need().view(qs.get("q", ""), qs.get("side", "b"), int(qs.get("sev", 0)),
+                                                      codes, kinds, int(qs.get("ctx", 0))))
+            except OpError as e:
+                return self._json({"ok": False, "error": str(e)}, HTTPStatus.BAD_REQUEST)
             self.send_error(HTTPStatus.NOT_FOUND)
 
         def do_POST(self):
@@ -252,15 +338,23 @@ def make_handler(session: Session):
             u = urlparse(self.path)
             try:
                 body = self._body()
-                with session.lock:
+                with app.lock:
+                    if u.path == "/api/open":
+                        return self._json({"ok": True, "state": app.open(body.get("path", ""), bool(body.get("force")))})
                     if u.path == "/api/rows":
-                        return self._json({"rows": session.rows(body.get("rows", []))})
+                        return self._json({"rows": need().rows(body.get("rows", []))})
                     if u.path == "/api/op":
-                        res = session.op(body.get("op", ""), body.get("args", {}))
-                        return self._json({"ok": True, "result": res, "state": session.state()})
+                        res = need().op(body.get("op", ""), body.get("args", {}))
+                        return self._json({"ok": True, "result": res, "state": app.state()})
                     if u.path == "/api/save":
-                        path = session.save(body.get("path") or None)
-                        return self._json({"ok": True, "path": path, "state": session.state()})
+                        path = body.get("path") or None
+                        if path and Path(path).suffix.lower() not in SUPPORTED:
+                            path += ".mqxlz"
+                        saved = need().save(path)
+                        if path:   # Save as: continue editing the new file
+                            need().path = Path(saved)
+                            app.last_dir = str(Path(saved).parent)
+                        return self._json({"ok": True, "path": saved, "state": app.state()})
             except OpError as e:
                 return self._json({"ok": False, "error": str(e)}, HTTPStatus.BAD_REQUEST)
             except (KeyError, ValueError, TypeError, OSError) as e:
@@ -299,12 +393,14 @@ def _browser_app(url: str) -> bool:
     return False
 
 
-def serve(path: str, port: int = 0, open_browser: bool = True, window: bool = False,
+def serve(path: str | None = None, port: int = 0, open_browser: bool = True, window: bool = False,
           user: str | None = None) -> None:
-    session = Session(path, user=user)
-    httpd = ThreadingHTTPServer(("127.0.0.1", port), make_handler(session))
+    session = Session(path, user=user) if path else None
+    app = App(session, user=user, start_dir=os.getcwd())
+    httpd = ThreadingHTTPServer(("127.0.0.1", port), make_handler(app))
     url = f"http://127.0.0.1:{httpd.server_address[1]}/"
-    print(f"Alignator editor: {url}  ({len(session.doc.pairs)} rows)  – press Ctrl+C here to stop")
+    what = f"{len(session.doc.pairs)} rows" if session else "no file open"
+    print(f"Alignator editor: {url}  ({what})  – press Ctrl+C here to stop")
     if window:
         try:
             import webview  # optional: pip install pywebview
@@ -314,7 +410,7 @@ def serve(path: str, port: int = 0, open_browser: bool = True, window: bool = Fa
     if window:
         t = threading.Thread(target=httpd.serve_forever, daemon=True)
         t.start()
-        webview.create_window(f"Alignator – {session.path.name}", url, width=1500, height=950)
+        webview.create_window("Alignator", url, width=1500, height=950)
         webview.start()
         httpd.shutdown()
         return
@@ -325,6 +421,6 @@ def serve(path: str, port: int = 0, open_browser: bool = True, window: bool = Fa
     except KeyboardInterrupt:
         pass
     finally:
-        if session.editor.modified:
+        if app.session and app.session.editor.modified:
             print("Note: there were unsaved changes.")
         httpd.server_close()

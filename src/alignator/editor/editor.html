@@ -64,7 +64,27 @@ label{font-size:13px;display:inline-flex;gap:5px;align-items:center;cursor:point
 .t.open{clip-path:polygon(0 0,calc(100% - 6px) 0,100% 50%,calc(100% - 6px) 100%,0 100%);padding-right:10px}
 .t.close{clip-path:polygon(6px 0,100% 0,100% 100%,6px 100%,0 50%);padding-left:10px}
 .t.ph{border-radius:3px}.t.ch{background:var(--nb);border-radius:8px}
-.t.fmt{background:#3a8f8f}
+.t.fmt{background:#3a8f8f}.t.src{outline:1px dashed #fff;outline-offset:-2px}
+.fb{font-weight:700}.fi{font-style:italic}.fu{text-decoration:underline}
+.menu{position:relative}
+.menu>div{display:none;position:absolute;z-index:6;top:100%;left:0;background:var(--bg);border:1px solid var(--line);border-radius:6px;box-shadow:0 6px 24px rgb(0 0 0/.18);min-width:230px;padding:4px}
+.menu.on>div{display:block}
+.menu>div button{display:flex;justify-content:space-between;gap:16px;width:100%;border:0;background:none;text-align:left;padding:6px 10px}
+.menu>div button:hover,.menu>div button:focus-visible{background:var(--cur)}
+.menu kbd{opacity:.7}
+.dlg{position:fixed;inset:0;background:rgb(0 0 0/.35);display:none;align-items:center;justify-content:center;z-index:9}
+.dlg.on{display:flex}
+.dlg>div{background:var(--bg);color:var(--ink);border-radius:8px;padding:16px 18px;width:min(720px,calc(100% - 32px));max-height:85vh;display:flex;flex-direction:column;gap:10px;box-shadow:0 10px 40px rgb(0 0 0/.3)}
+.dlg h2{font-size:16px;margin:0}
+.fl-path{display:flex;gap:6px}.fl-path input{flex:1}
+.fl-list{border:1px solid var(--line);border-radius:4px;overflow:auto;min-height:260px;max-height:50vh}
+.fl-list button{display:flex;justify-content:space-between;width:100%;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;text-align:left;padding:6px 10px}
+.fl-list button:hover,.fl-list button:focus-visible{background:var(--cur)}
+.fl-list .dir::before{content:"▸ ";color:var(--mut)}
+.fl-row{display:flex;gap:8px;justify-content:flex-end;align-items:center;flex-wrap:wrap}
+.fl-row input{flex:1;min-width:200px}
+#welcome{padding:60px 20px;text-align:center;color:var(--mut)}
+#welcome b{display:block;font-size:18px;color:var(--ink);margin-bottom:8px}
 .dots .sp{background:radial-gradient(circle,var(--mut) 1.1px,transparent 1.6px) center/100% 100% no-repeat}
 .nb{background:radial-gradient(circle at 50% 30%,transparent 1.6px,#2a9d8f 1.7px 2.6px,transparent 2.7px) center/100% 100% no-repeat}
 footer{border-top:1px solid var(--line);background:var(--hd);padding:4px 12px;font-size:12.5px;display:flex;gap:12px;align-items:center;min-height:30px}
@@ -87,6 +107,11 @@ kbd{font:11px/1 ui-monospace,Consolas,monospace;border:1px solid var(--line);bor
 <body class="dots">
 <header>
 <div class="bar">
+<div class="menu" id="m-file"><button id="b-file" aria-haspopup="true" aria-expanded="false">File ▾</button><div role="menu">
+<button id="f-open" role="menuitem">Open… <kbd>Ctrl+Shift+O</kbd></button>
+<button id="f-save" role="menuitem">Save <kbd>Ctrl+S</kbd></button>
+<button id="f-saveas" role="menuitem">Save as… <kbd>Ctrl+Shift+S</kbd></button>
+</div></div>
 <h1 id="title">Alignator</h1>
 <span class="langs" id="langs"></span>
 <button id="b-save" class="primary" title="Save (Ctrl+S)">Save<span class="dot" id="mod"></span></button>
@@ -98,7 +123,7 @@ kbd{font:11px/1 ui-monospace,Consolas,monospace;border:1px solid var(--line);bor
 <div class="bar">
 <label class="f-kw">Keywords <input id="kw" placeholder="comma-separated"></label>
 <label class="f-desc">Description <input id="desc"></label>
-<label><input type="checkbox" id="fin"> Alignment is finished</label>
+<label id="fin-l"><input type="checkbox" id="fin"> Alignment is finished</label>
 </div>
 <div class="bar">
 <input type="search" id="q" placeholder="Filter text (Ctrl+F)" aria-label="Filter text">
@@ -118,6 +143,13 @@ kbd{font:11px/1 ui-monospace,Consolas,monospace;border:1px solid var(--line);bor
 <div id="grid"></div>
 </div>
 <footer><span id="msg">Ready.</span><span class="keys"><kbd>Ctrl+T</kbd> split <kbd>Ctrl+J</kbd> join <kbd>Ctrl+L</kbd> link <kbd>Ctrl+O</kbd> cross <kbd>Ctrl+R</kbd> unlink <kbd>F1</kbd> all keys</span></footer>
+<div id="fdlg" class="dlg" role="dialog" aria-modal="true" aria-labelledby="fd-h"><div>
+<h2 id="fd-h">Open file</h2>
+<div class="fl-path"><button id="fd-up" title="Parent folder">↑</button><select id="fd-drv" aria-label="Drive" hidden></select><input id="fd-path" aria-label="Folder or file path" placeholder="Folder, or full path to a .mqxlz file"><button id="fd-go">Go</button></div>
+<div class="fl-list" id="fd-list"></div>
+<div class="fl-row"><input id="fd-name" placeholder="File name" aria-label="File name"><button id="fd-cancel">Cancel</button><button id="fd-ok" class="primary">Open</button></div>
+<p class="count" id="fd-msg"></p>
+</div></div>
 <div id="help" role="dialog" aria-modal="true" aria-labelledby="help-h"><div>
 <h2 id="help-h">Hotkeys</h2>
 <table>
@@ -129,6 +161,10 @@ kbd{font:11px/1 ui-monospace,Consolas,monospace;border:1px solid var(--line);bor
 <tr><td><kbd>Ctrl+M</kbd></td><td>Mark the current segment as insertion (no equivalent in the other language)</td></tr>
 <tr><td><kbd>Ctrl+Shift+C</kbd></td><td>Confirm all auto links</td></tr>
 <tr><td><kbd>Ctrl+B</kbd> <kbd>Ctrl+I</kbd> <kbd>Ctrl+U</kbd></td><td>Bold / italic / underline around the selected text (inserted as a tag pair)</td></tr>
+<tr><td><kbd>F9</kbd></td><td>Copy the next missing source tag (or run of adjacent tags) into the target at the cursor</td></tr>
+<tr><td><kbd>Alt+F9</kbd></td><td>Insert all missing source tags into the target at the cursor</td></tr>
+<tr><td><kbd>Ctrl+F8</kbd></td><td>Remove all tags from the current cell</td></tr>
+<tr><td><kbd>Ctrl+Shift+O</kbd> · <kbd>Ctrl+Shift+S</kbd></td><td>File › Open · Save as</td></tr>
 <tr><td><kbd>Ctrl+Shift+Space</kbd></td><td>Insert a non-breaking space</td></tr>
 <tr><td><kbd>Enter</kbd> / <kbd>Esc</kbd></td><td>Commit / discard text edits in the current segment</td></tr>
 <tr><td><kbd>Ctrl+Z</kbd> <kbd>Ctrl+Y</kbd></td><td>Undo / redo (while typing in a segment: undo typing)</td></tr>
@@ -141,6 +177,7 @@ kbd{font:11px/1 ui-monospace,Consolas,monospace;border:1px solid var(--line);bor
 <tr><td><kbd>F1</kbd></td><td>This help</td></tr>
 </table>
 <div class="legend"><span><span class="sw" style="border-top:2px solid var(--auto)"></span>auto link</span><span><span class="sw" style="border-top:3px solid var(--conf)"></span>confirmed (synchro) link</span><span><b style="color:var(--cross)">↗ n</b> cross link to row n</span><span><b style="color:var(--ins)">ins</b> insertion</span><span>hatched cell: no segment (unlinked)</span></div>
+<p class="count">memoQ bilingual documents (from Word etc.): split, join and links are not available yet; edit the text instead. Ctrl+L confirms the segment (memoQ status).</p>
 <p class="count">Spaces show as a small dot, the memoQ non-breaking space as a ring; red <span class="t ch">nbsp</span> chips are nbsp <em>tags</em> from the source document.</p>
 <button id="help-close">Close</button>
 </div></div>
@@ -161,10 +198,23 @@ async function api(path,body){
 function say(m,err){const e=$('msg');e.textContent=m;e.className=err?'err':''}
 
 // ------------------------------------------------------------ rendering
+const FMT={b:'fb',strong:'fb',i:'fi',em:'fi',u:'fu'};
+const FMT_NAME={b:'bold',i:'italic',u:'underline',sup:'superscript',sub:'subscript'};
+function labels(toks){ // display labels: numbered placeholders as {1}, {2}…
+  let n=0;return toks.map(t=>typeof t==='string'?null:(t[1]==='x'?'{'+(++n)+'}':t[1]));
+}
+function tagTitle(t){return t[2]&&t[2]!=='{}'?t[2]:(FMT_NAME[t[1]]||t[1])}
+function chipHtml(t,label,attr){return `<span class="t ${esc(t[0])}${attr.startsWith('data-src')?' src':''}" contenteditable="false" ${attr} title="${esc(tagTitle(t))}">${esc(label)}</span>`}
 function tokHtml(toks){
+  const lb=labels(toks);const on=[];
   return toks.map((t,k)=>{
-    if(typeof t==='string')return esc(t).replace(/ /g,'<span class="sp"> </span>').replace(/ /g,'<span class="nb"> </span>');
-    return `<span class="t ${esc(t[0])}" contenteditable="false" data-k="${k}" title="${esc(t[2])}">${esc(t[1])}</span>`;
+    if(typeof t==='string'){
+      const txt=esc(t).replace(/ /g,'<span class="sp"> </span>').replace(/\u00a0/g,'<span class="nb">\u00a0</span>');
+      const cls=[...new Set(on.map(n=>FMT[n]).filter(Boolean))].join(' ');
+      return cls?`<span class="${cls}">${txt}</span>`:txt;
+    }
+    if(t[0]==='open')on.push(t[1]);else if(t[0]==='close'){const j=on.lastIndexOf(t[1]);if(j>=0)on.splice(j,1)}
+    return chipHtml(t,lb[k],`data-k="${k}"`);
   }).join('');
 }
 function issHtml(f){
@@ -196,6 +246,10 @@ async function loadPage(){
   paintCursor();
 }
 function stateUi(){
+  const empty=!!S.empty;
+  document.querySelectorAll('header .bar:not(:first-child),#chips,#b-save,#b-undo,#b-redo,#rules').forEach(e=>e.style.display=empty?'none':'');
+  if(empty){$('title').textContent='Alignator';$('langs').textContent='';$('grid').innerHTML='<div id="welcome"><b>No file open</b>Use File › Open (Ctrl+Shift+O) to open a memoQ corpus file (.mqxlz).</div>';document.title='Alignator';return}
+  $('fin-l').style.display=S.has_finished?'':'none';
   $('title').textContent=S.name;$('langs').textContent=`${S.source_lang} → ${S.target_lang} · ${S.total} rows`;
   $('h-s').textContent='Source ('+S.source_lang+')';$('h-t').textContent='Target ('+S.target_lang+')';
   if(document.activeElement!==$('kw'))$('kw').value=S.keywords.join(', ');
@@ -209,6 +263,7 @@ function stateUi(){
     +` <span class="count">${Object.entries(S.kinds).map(([k,n])=>esc(k)+' '+n).join(' · ')}</span>`;
 }
 async function refresh(keep){
+  if(S.empty){view={rows:[],hits:[]};return}
   const p=new URLSearchParams({q:$('q').value.trim(),side:$('side').value,sev:$('sev').value,kinds:$('kind').value,codes:[...codes].join(','),ctx:$('ctx').checked?2:0});
   if(codes.size&&$('sev').value==='0')p.set('sev','1');
   view=await api('/api/view?'+p);
@@ -260,6 +315,7 @@ function domTokens(node){
     if(c.nodeType===3){out.push(c.data)}
     else if(c.nodeType===1){
       if(c.dataset&&c.dataset.k!==undefined)out.push({k:+c.dataset.k});
+      else if(c.dataset&&c.dataset.src!==undefined)out.push({src:+c.dataset.src});
       else if(c.dataset&&c.dataset.new)out.push({new:c.dataset.new,name:c.dataset.name});
       else if(c.tagName!=='BR')walk(c);
     }}};
@@ -294,6 +350,95 @@ function format(cell,name){
   cell.classList.add('dirty');say(`${{b:'Bold',i:'Italic',u:'Underline'}[name]} tags added – press Enter to commit.`);
 }
 
+// ---------------------------------------------------------------- tags
+function chipSig(c,r){
+  if(c.dataset.k!==undefined){const side=c.closest('.c').dataset.side;const t=r[side][+c.dataset.k];return t[0]+'|'+t[1]}
+  if(c.dataset.src!==undefined){const t=r.s[+c.dataset.src];return t[0]+'|'+t[1]}
+  return c.dataset.new+'|'+c.dataset.name;
+}
+function missingTags(cell,r){
+  const have={};
+  cell.querySelectorAll('.t').forEach(c=>{const g=chipSig(c,r);have[g]=(have[g]||0)+1});
+  const miss=[];
+  (r.s||[]).forEach((t,k)=>{if(typeof t==='string')return;const g=t[0]+'|'+t[1];if(have[g]>0)have[g]--;else miss.push(k)});
+  return miss;
+}
+function placeCaret(cell){
+  const sel=getSelection();
+  if(sel.rangeCount&&cell.contains(sel.getRangeAt(0).startContainer))return;
+  const r=document.createRange();r.selectNodeContents(cell);r.collapse(false);sel.removeAllRanges();sel.addRange(r);
+}
+function activeCell(){const a=document.activeElement;return a&&a.closest?a.closest('.c'):null}
+function copyTags(all){
+  const cell=activeCell();
+  if(!cell||cell.dataset.side!=='t')return say('Put the cursor in a target segment (F9 copies tags from the source).',true);
+  const r=rows.get(+cell.closest('.row').dataset.i);if(!r||!r.s)return;
+  const miss=missingTags(cell,r);
+  if(!miss.length)return say('No missing tags: the target has all the source tags.');
+  let pick=miss;
+  if(!all){ // the next missing tag plus the tags directly after it in the source
+    pick=[miss[0]];
+    for(let k=miss[0]+1;k<r.s.length&&typeof r.s[k]!=='string'&&miss.includes(k);k++)pick.push(k);
+  }
+  const lb=labels(r.s);
+  placeCaret(cell);
+  for(const k of pick){const tmp=document.createElement('span');tmp.innerHTML=chipHtml(r.s[k],lb[k],`data-src="${k}"`);insertNodeAtCaret(tmp.firstChild)}
+  cell.classList.add('dirty');
+  say(`${pick.length} tag${pick.length>1?'s':''} inserted${miss.length>pick.length?` · ${miss.length-pick.length} still missing`:''} – press Enter to commit.`);
+}
+function removeTags(){
+  const cell=activeCell();
+  if(!cell)return say('Click into a segment first.',true);
+  const chips=cell.querySelectorAll('.t');if(!chips.length)return say('This segment has no tags.');
+  const n=chips.length;chips.forEach(c=>c.remove());cell.classList.add('dirty');say(`${n} tags removed – press Enter to commit, Esc to undo.`);
+}
+
+// ---------------------------------------------------------------- files
+let fdMode='open',fdPath='',fdSep='/';
+async function fdLoad(path){
+  try{
+    const d=await api('/api/ls?'+new URLSearchParams(path?{path}:{}));
+    fdPath=d.path;fdSep=d.sep;$('fd-path').value=d.path;$('fd-up').disabled=!d.parent;$('fd-up').dataset.p=d.parent||'';
+    const drv=$('fd-drv');drv.hidden=!d.drives.length;drv.innerHTML=d.drives.map(x=>`<option${d.path.startsWith(x)?' selected':''}>${esc(x)}</option>`).join('');
+    const join=n=>d.path.endsWith(d.sep)?d.path+n:d.path+d.sep+n;
+    $('fd-list').innerHTML=d.dirs.map(n=>`<button class="dir" data-dir="${esc(join(n))}">${esc(n)}</button>`).join('')
+      +d.files.map(f=>`<button class="file" data-file="${esc(join(f.name))}" data-name="${esc(f.name)}">${esc(f.name)}<span class="count">${Math.max(1,Math.round(f.size/1024))} KB</span></button>`).join('')
+      ||'<p class="count" style="padding:10px">No folders or .mqxlz files here.</p>';
+    $('fd-msg').textContent='';
+  }catch(e){$('fd-msg').textContent=e.message}
+}
+function fdOpen(mode){
+  fdMode=mode;$('fd-h').textContent=mode==='open'?'Open file':'Save as';$('fd-ok').textContent=mode==='open'?'Open':'Save';
+  $('fd-name').value=mode==='saveas'&&S.file?S.file.split(/[\\/]/).pop():'';
+  $('fdlg').classList.add('on');fdLoad(S.dir||'');setTimeout(()=>(mode==='open'?$('fd-path'):$('fd-name')).focus(),0);
+}
+function fdClose(){$('fdlg').classList.remove('on')}
+async function fdSubmit(fileArg){
+  const name=$('fd-name').value.trim();
+  const abs=/^([a-zA-Z]:)?[\\/]/.test(name);
+  const path=fileArg||(name?(abs?name:(fdPath.endsWith(fdSep)?fdPath:fdPath+fdSep)+name):$('fd-path').value.trim());
+  if(!path)return;
+  try{
+    if(fdMode==='open'){
+      let d;
+      try{d=await api('/api/open',{path})}
+      catch(e){if(e.message!=='UNSAVED')throw e;if(!await confirmBox('The current file has unsaved changes. Open the other file and discard them?'))return;d=await api('/api/open',{path,force:true})}
+      fdClose();await startDoc(d.state);say('Opened '+path);
+    }else{
+      if(!await commitCell())return;
+      const d=await api('/api/save',{path});S=d.state;stateUi();fdClose();say('Saved as '+d.path);
+    }
+  }catch(e){$('fd-msg').textContent=e.message}
+}
+function confirmBox(text){ // in-page confirm (no blocking browser dialogs)
+  return new Promise(res=>{const m=$('fd-msg');m.innerHTML=`${esc(text)} <button id="cb-y">Yes</button> <button id="cb-n">No</button>`;
+    $('cb-y').onclick=()=>{m.textContent='';res(true)};$('cb-n').onclick=()=>{m.textContent='';res(false)};$('cb-y').focus()});
+}
+async function startDoc(state){
+  S=state;mark={s:null,t:null};cur={i:0,side:'s'};codes.clear();$('q').value='';$('sev').value='0';$('kind').value='';
+  stateUi();await refresh(0);focusCell();
+}
+
 // ---------------------------------------------------------- operations
 async function op(name,args,opt={}){
   if(busy)return;busy=true;
@@ -322,6 +467,10 @@ async function doSplit(){
 async function doLink(kind){
   await commitCell();
   const r=rows.get(cur.i);
+  if(S.flavor==='bilingual'){ // one unit per segment pair: Ctrl+L confirms the current row
+    if(kind==='link')return safe(op('link',{s:cur.i,t:cur.i}));
+    return say('Cross links are not available for memoQ bilingual documents yet.',true);
+  }
   if(kind==='link'&&r&&r.kind==='auto'&&(mark.s===null||mark.s===cur.i)&&(mark.t===null||mark.t===cur.i))
     return safe(op('link',{s:cur.i,t:cur.i}));
   if(mark.s===null||mark.t===null)return say('Click a source segment and a target segment to mark them, then press '+(kind==='cross'?'Ctrl+O':'Ctrl+L')+'.',true);
@@ -371,12 +520,16 @@ document.addEventListener('keydown',e=>{
   const inField=!cell&&/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName);
   const handled=()=>{e.preventDefault();e.stopPropagation()};
   if(e.key==='F1'){handled();$('help').classList.add('on');$('help-close').focus();return}
-  if(ctrl&&k==='s'){handled();save();return}
+  if($('fdlg').classList.contains('on')){if(e.key==='Escape'){handled();fdClose()}return}
+  if(ctrl&&e.shiftKey&&k==='o'){handled();fdOpen('open');return}
+  if(ctrl&&e.shiftKey&&k==='s'){handled();if(!S.empty)fdOpen('saveas');return}
+  if(ctrl&&k==='s'){handled();if(!S.empty)save();return}
+  if(S.empty)return;
   if(ctrl&&k==='f'){handled();$('q').focus();$('q').select();return}
   if(ctrl&&k==='g'){handled();$('goto').focus();$('goto').select();return}
   if(inField)return;
   if(ctrl&&e.shiftKey&&k==='c'){handled();safe(op('confirm_all',{}));return}
-  if(ctrl&&e.shiftKey&&(e.code==='Space'||k===' ')){handled();if(cell){insertNodeAtCaret(document.createTextNode(' '));cell.classList.add('dirty')}return}
+  if(ctrl&&e.shiftKey&&(e.code==='Space'||k===' ')){handled();if(cell){insertNodeAtCaret(document.createTextNode('\u00a0'));cell.classList.add('dirty')}return}
   if((ctrl&&!e.shiftKey&&k==='t')||(e.altKey&&k==='t')){handled();doSplit();return}
   if(ctrl&&!e.shiftKey){
     if(k==='j'){handled();curOp('join');return}
@@ -392,12 +545,30 @@ document.addEventListener('keydown',e=>{
   if(e.altKey&&e.key==='ArrowUp'){handled();moveRow(-1);return}
   if(e.altKey&&e.key==='PageDown'){handled();if(!$('next').disabled)$('next').click();return}
   if(e.altKey&&e.key==='PageUp'){handled();if(!$('prev').disabled)$('prev').click();return}
+  if(e.key==='F9'){handled();copyTags(e.altKey);return}
+  if(ctrl&&e.key==='F8'){handled();removeTags();return}
   if(e.key==='F8'){handled();nextIssue(e.shiftKey?-1:1);return}
   if(e.key==='Tab'&&!ctrl&&!e.altKey){handled();commitCell().then(()=>{cur.side=cur.side==='s'?'t':'s';focusCell()});return}
   if(cell&&e.key==='Enter'){handled();commitCell();return}
   if(cell&&e.key==='Escape'){handled();if(cell.classList.contains('dirty'))revertCell(cell);else{mark={s:null,t:null};paintCursor()}return}
 },true);
 
+const menu=$('m-file');
+$('b-file').onclick=()=>{const on=!menu.classList.contains('on');menu.classList.toggle('on',on);$('b-file').setAttribute('aria-expanded',on);if(on)$('f-open').focus()};
+document.addEventListener('mousedown',e=>{if(!menu.contains(e.target)){menu.classList.remove('on');$('b-file').setAttribute('aria-expanded',false)}});
+menu.addEventListener('keydown',e=>{if(e.key==='Escape'){menu.classList.remove('on');$('b-file').focus()}});
+$('f-open').onclick=()=>{menu.classList.remove('on');fdOpen('open')};
+$('f-save').onclick=()=>{menu.classList.remove('on');if(!S.empty)save()};
+$('f-saveas').onclick=()=>{menu.classList.remove('on');if(!S.empty)fdOpen('saveas')};
+$('fd-list').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.dir)fdLoad(b.dataset.dir);else{$('fd-name').value=b.dataset.name}});
+$('fd-list').addEventListener('dblclick',e=>{const b=e.target.closest('button.file');if(b){$('fd-name').value=b.dataset.name;fdSubmit(fdMode==='open'?b.dataset.file:undefined)}});
+$('fd-up').onclick=()=>fdLoad($('fd-up').dataset.p);
+$('fd-drv').onchange=e=>fdLoad(e.target.value);
+$('fd-go').onclick=()=>{const v=$('fd-path').value.trim();if(/\.mqxlz$/i.test(v)&&fdMode==='open')fdSubmit(v);else fdLoad(v)};
+$('fd-path').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('fd-go').click()}});
+$('fd-name').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();fdSubmit()}});
+$('fd-ok').onclick=()=>fdSubmit();$('fd-cancel').onclick=fdClose;
+$('fdlg').addEventListener('click',e=>{if(e.target===$('fdlg'))fdClose()});
 $('b-save').onclick=save;$('b-undo').onclick=()=>safe(op('undo',{}));$('b-redo').onclick=()=>safe(op('redo',{}));
 $('b-help').onclick=()=>{$('help').classList.add('on');$('help-close').focus()};$('help-close').onclick=()=>$('help').classList.remove('on');
 $('help').addEventListener('click',e=>{if(e.target===$('help'))$('help').classList.remove('on')});
@@ -415,7 +586,7 @@ $('next').onclick=async()=>{await commitCell();page++;await loadPage();$('scroll
 $('goto').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();const n=parseInt(e.target.value,10);if(n>0)goRow(n-1)}});
 window.addEventListener('beforeunload',e=>{if(S.modified||document.querySelector('.c.dirty')){e.preventDefault();e.returnValue=''}});
 
-(async()=>{try{await reloadState();await refresh(0);focusCell();say(`Loaded ${S.total} rows. Press F1 for hotkeys.`)}catch(e){say(e.message,true)}})();
+(async()=>{try{await reloadState();if(S.empty){fdOpen('open');return}await refresh(0);focusCell();say(`Loaded ${S.total} rows. Press F1 for hotkeys.`)}catch(e){say(e.message,true)}})();
 }
 </script>
 </body>

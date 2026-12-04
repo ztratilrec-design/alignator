@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import io
 import re
+import uuid
 import zipfile
 from pathlib import Path
 
@@ -24,7 +25,7 @@ INNER_NAME = "document.mqxliff"
 
 _UNIT_RE = re.compile(r"<trans-unit\b.*?</trans-unit>", re.S)
 _ATTR_RE = re.compile(r'([\w:.-]+)\s*=\s*"([^"]*)"')
-_INLINE_RE = re.compile(r"<(bpt|ept|ph|it)\b([^>]*?)(?:/>|>(.*?)</\1>)", re.S)
+_INLINE_RE = re.compile(r"<(bpt|ept|ph|it|x)\b([^>]*?)(?:/>|>(.*?)</\1>)", re.S)
 _ENT_RE = re.compile(r"&(#x[0-9a-fA-F]+|#\d+|lt|gt|amp|quot|apos);")
 _ENT = {"lt": "<", "gt": ">", "amp": "&", "quot": '"', "apos": "'"}
 
@@ -71,15 +72,28 @@ def _tag_name(content: str) -> str:
     return m.group(1) if m else ""
 
 
+CTYPE_NAMES = {"bold": "b", "italic": "i", "underlined": "u", "superscript": "sup", "subscript": "sub"}
+NAME_CTYPES = {"b": "bold", "i": "italic", "u": "underlined", "sup": "superscript", "sub": "subscript"}
+
+
 def parse_inline(raw: str) -> list[Token]:
-    """Turn the raw XML content of <source>/<target> into tokens."""
+    """Turn the raw XML content of <source>/<target> into tokens.
+
+    Two memoQ tag styles occur:
+    * HTML/XML documents: <bpt id="1" rid="1">&lt;a href=..&gt;</bpt> … <ept id="2" rid="1">&lt;/a&gt;</ept>
+      (pair linked by rid, content is the original markup);
+    * Word and other formatted documents: <bpt id="1" ctype="bold">{}</bpt> … <ept id="1">{}</ept>
+      (pair linked by id, formatting in ctype), <x id="2" /> for numbered tags shown as {1}.
+    """
     tokens: list[Token] = []
     pos = 0
+    names: dict[str, str] = {}   # pair key -> name, so an <ept> gets its <bpt>'s name
     for m in _INLINE_RE.finditer(raw):
         if m.start() > pos:
             tokens.append(unescape(raw[pos:m.start()]))
         elem, attr_s, inner = m.group(1), m.group(2), m.group(3) or ""
         attrs = _attrs(attr_s)
+        attrs["elem"] = elem
         content = unescape(inner)
         name = _tag_name(content)
         if elem == "bpt":
@@ -93,6 +107,15 @@ def parse_inline(raw: str) -> list[Token]:
         if name == "mq:ch":
             val = re.search(r'val="([^"]*)"', content)
             kind, name = "ch", (val.group(1) if val else "ch")
+        elif "ctype" in attrs:
+            name = CTYPE_NAMES.get(attrs["ctype"], attrs["ctype"])
+        elif elem == "x":
+            name = "x"
+        key = attrs.get("rid") or attrs.get("id")
+        if kind == "open" and key:
+            names[key] = name or elem
+        elif kind == "close" and not name and key in names:
+            name = names[key]
         tokens.append(Tag(kind=kind, name=name or elem, content=content, raw=m.group(0), attrs=attrs))
         pos = m.end()
     if pos < len(raw):
@@ -104,38 +127,71 @@ _ID_RE = re.compile(r'\bid="(\d+)"')
 _RID_RE = re.compile(r'\brid="(\d+)"')
 
 
-def serialize_inline(tokens: list[Token]) -> str:
-    """Serialize tokens. Tags read from a file are re-emitted verbatim; tags
-    created by Alignator (raw == "") get ids/rids that do not collide with
-    the existing ones in the segment."""
-    used = [int(x) for t in tokens if isinstance(t, Tag) and t.raw for x in _ID_RE.findall(t.raw)[:1]]
-    rids = [int(x) for t in tokens if isinstance(t, Tag) and t.raw for x in _RID_RE.findall(t.raw)[:1]]
-    next_id, next_rid = max(used, default=0) + 1, max(rids, default=0) + 1
-    stack: list[tuple[str, int]] = []
+def serialize_inline(tokens: list[Token], style: str = "html") -> str:
+    """Serialize tokens. Tags read from a file are re-emitted verbatim. Tags
+    without raw XML (new formatting, tags copied from the other side) are
+    written in the document's style (see parse_inline) with ids that do not
+    collide with the ones already in the segment. A copied tag keeps its
+    original id when that id is free, as memoQ matches source and target
+    tags by id."""
+    used = {int(x) for t in tokens if isinstance(t, Tag) and t.raw for x in _ID_RE.findall(t.raw)[:1]}
+    rids = {int(x) for t in tokens if isinstance(t, Tag) and t.raw for x in _RID_RE.findall(t.raw)[:1]}
+
+    def new_id(pref=None) -> int:
+        if pref is not None and str(pref).isdigit() and int(pref) not in used:
+            used.add(int(pref))
+            return int(pref)
+        n = max(used, default=0) + 1
+        used.add(n)
+        return n
+
+    def new_rid() -> int:
+        n = max(rids, default=0) + 1
+        rids.add(n)
+        return n
+
+    stack: list[tuple[str, int, int]] = []   # (pair key, id, rid)
     out = []
     for t in tokens:
         if isinstance(t, str):
             out.append(escape_text(t))
-        elif t.raw:
+            continue
+        if t.raw:
             out.append(t.raw)
+            continue
+        a = t.attrs
+        pk = a.get("pk") or t.name
+        ctype = a.get("ctype") or (NAME_CTYPES.get(t.name) if style == "ctype" and t.kind in ("open", "close") else None)
+        if "pair" in a:
+            id_style = a["pair"] == "id"
         else:
-            content = f'<mq:ch val="{t.name}" />' if t.kind == "ch" else t.content
-            if t.kind == "open":
-                rid = next_rid
-                next_rid += 1
-                stack.append((t.name, rid))
-                out.append(f'<bpt id="{next_id}" rid="{rid}">{escape_text(content)}</bpt>')
-            elif t.kind == "close":
-                rid = next((r for n, r in reversed(stack) if n == t.name), None)
-                if rid is None:
-                    rid = next_rid
-                    next_rid += 1
-                else:
-                    stack.remove((t.name, rid))
-                out.append(f'<ept id="{next_id}" rid="{rid}">{escape_text(content)}</ept>')
+            id_style = style == "ctype" or "ctype" in a
+        if t.kind == "ch":
+            out.append(f'<ph id="{new_id()}">{escape_text(f"<mq:ch val=\"{t.name}\" />")}</ph>')
+        elif t.kind == "open":
+            i = new_id(a.get("id"))
+            if id_style:
+                stack.append((pk, i, 0))
+                ct = f' ctype="{ctype}"' if ctype else ""
+                out.append(f'<bpt id="{i}"{ct}>{escape_text(t.content or "{}")}</bpt>')
             else:
-                out.append(f'<ph id="{next_id}">{escape_text(content)}</ph>')
-            next_id += 1
+                r = new_rid()
+                stack.append((pk, i, r))
+                out.append(f'<bpt id="{i}" rid="{r}">{escape_text(t.content)}</bpt>')
+        elif t.kind == "close":
+            match = next((x for x in reversed(stack) if x[0] == pk), None)
+            if match:
+                stack.remove(match)
+            if id_style:
+                i = match[1] if match else new_id(a.get("id"))
+                out.append(f'<ept id="{i}">{escape_text(t.content or "{}")}</ept>')
+            else:
+                r = match[2] if match else new_rid()
+                out.append(f'<ept id="{new_id(a.get("id"))}" rid="{r}">{escape_text(t.content)}</ept>')
+        elif a.get("elem") == "x":
+            out.append(f'<x id="{new_id(a.get("id"))}" />')
+        else:
+            out.append(f'<ph id="{new_id(a.get("id"))}">{escape_text(t.content)}</ph>')
     return "".join(out)
 
 
@@ -185,30 +241,41 @@ def serialize_meta(side: Side, which: str, nl: str) -> str:
     return (f"<mq:{which}meta {head}>{ws('startingws')}{nl}{ws('endingws')}{nl}{spl}</mq:{which}meta>")
 
 
+_TAIL_RE = re.compile(r"</target>|<target\s*/>")
+_META_BLOCK_RE = re.compile(r"<mq:(?:source|target)meta\b.*?</mq:(?:source|target)meta>", re.S)
+
+
 def parse_unit(unit: str) -> Pair:
     head = _HEAD_RE.match(unit).group(1)
     attrs = _attrs(head)
-    return Pair(
+    p = Pair(
         id=attrs.get("id", ""),
         source=_side(unit, "source"),
         target=_side(unit, "target"),
         attrs=attrs,
         raw=unit,
     )
+    # anything else after <target> (bilingual docs: unit-level <mq:endingws>)
+    m = _TAIL_RE.search(unit)
+    if m:
+        tail = _META_BLOCK_RE.sub("", unit[m.end():unit.rindex("</trans-unit>")])
+        p.extra = [x for x in re.split(r"\r?\n", tail) if x.strip()]
+    return p
 
 
-def serialize_unit(p: Pair, nl: str, uid: str | None = None) -> str:
+def serialize_unit(p: Pair, nl: str, uid: str | None = None, style: str = "html") -> str:
     attrs = dict(p.attrs)
     attrs["id"] = uid or p.id
     attrs = {"id": attrs.pop("id"), **attrs}
     head = " ".join(f'{k}="{escape_attr(v)}"' for k, v in attrs.items())
     parts = [f"<trans-unit {head}>",
-             f"<source>{serialize_inline(p.source.tokens)}</source>",
-             f"<target>{serialize_inline(p.target.tokens)}</target>"]
+             f"<source>{serialize_inline(p.source.tokens, style)}</source>",
+             f"<target>{serialize_inline(p.target.tokens, style)}</target>"]
     for side, which in ((p.source, "source"), (p.target, "target")):
-        if not side.present:
-            continue
+        if not side.present or not (side.raw_meta or side.meta.get("id")):
+            continue   # bilingual documents have no per-side metadata
         parts.append(side.raw_meta if (side.raw_meta and not side.changed) else serialize_meta(side, which, nl))
+    parts.extend(getattr(p, "extra", None) or [])
     parts.append("</trans-unit>")
     return nl.join(parts)
 
@@ -251,7 +318,18 @@ def loads(xml: str, name: str = "") -> BiDoc:
     doc = BiDoc(name=name, source_lang="", target_lang="", format="mqxlz")
     _parse_header(prefix, doc)
     doc.pairs = [parse_unit(m.group(0)) for m in units]
-    doc.container = {"prefix": prefix, "suffix": suffix, "gap": gaps[0] if gaps else nl, "nl": nl}
+    # alignment: a memoQ LiveDocs alignment pair (links, cross links, insertions)
+    # bilingual: a memoQ LiveDocs bilingual document (one unit per segment pair, GUID ids, status)
+    flavor = "bilingual" if "BiLingRefDoc" in prefix[:2000] else "alignment"
+    head = xml[:200000]
+    if 'ctype="' in head:
+        style = "ctype"
+    elif re.search(r'structpos="html', head) or "&lt;" in head:
+        style = "html"
+    else:
+        style = "ctype"
+    doc.container = {"prefix": prefix, "suffix": suffix, "gap": gaps[0] if gaps else nl, "nl": nl,
+                     "flavor": flavor, "style": style}
     return doc
 
 
@@ -259,14 +337,17 @@ def dumps(doc: BiDoc) -> str:
     c = doc.container
     nl, gap = c.get("nl", "\r\n"), c.get("gap", "\r\n")
     prefix = _write_header(c["prefix"], doc, nl) if doc.header_dirty else c["prefix"]
-    # memoQ numbers trans-units 1..n; renumber after structural edits.
+    # Alignment files number trans-units 1..n (renumber after structural
+    # edits); bilingual documents use GUIDs, which are kept.
+    renumber = c.get("flavor", "alignment") == "alignment"
+    style = c.get("style", "html")
     parts = []
     for i, p in enumerate(doc.pairs, 1):
-        uid = str(i)
+        uid = str(i) if renumber else (p.id or str(uuid.uuid4()))
         if p.raw and not p.dirty:
             parts.append(p.raw if p.id == uid else _HEAD_ID_RE.sub(f'<trans-unit id="{uid}"', p.raw, count=1))
         else:
-            parts.append(serialize_unit(p, nl, uid))
+            parts.append(serialize_unit(p, nl, uid, style))
     body = gap.join(parts)
     return prefix + body + c["suffix"]
 

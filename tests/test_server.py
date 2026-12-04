@@ -69,3 +69,28 @@ def test_rejects_foreign_host(tmp_path):
         assert st == 403
     finally:
         httpd.shutdown()
+
+
+def test_file_open_and_save_as(tmp_path):
+    from alignator.server import App
+    shutil.copy(FIX, tmp_path / "a.mqxlz")
+    (tmp_path / "sub").mkdir()
+    app = App(None, user="t", start_dir=str(tmp_path))
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app))
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{httpd.server_address[1]}"
+    try:
+        st, d = call(base, "/api/state")
+        assert d["empty"]
+        st, d = call(base, "/api/ls")
+        assert d["dirs"] == ["sub"] and [f["name"] for f in d["files"]] == ["a.mqxlz"]
+        st, d = call(base, "/api/open", {"path": str(tmp_path / "a.mqxlz")})
+        assert d["ok"] and d["state"]["total"] == 837
+        call(base, "/api/op", {"op": "join", "args": {"i": 708, "side": "t"}})
+        st, _ = call(base, "/api/open", {"path": str(tmp_path / "a.mqxlz")})
+        assert st == 400   # unsaved changes
+        st, d = call(base, "/api/save", {"path": str(tmp_path / "sub" / "b")})
+        assert d["ok"] and d["path"].endswith("b.mqxlz") and len(mqxlz.read(d["path"]).pairs) == 836
+        assert len(mqxlz.read(tmp_path / "a.mqxlz").pairs) == 837   # original untouched
+    finally:
+        httpd.shutdown()

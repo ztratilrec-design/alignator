@@ -9,19 +9,42 @@ includes a **local alignment editor** with memoQ hotkeys, writes an HTML review
 report and estimates the token cost of an AI ("deep") check. The AI review and
 the re-aligner come next. See [docs/DESIGN.md](docs/DESIGN.md).
 
-## Install (Windows, macOS, Linux)
+## Install
 
-Requires Python 3.10+ and has no other dependencies.
+### Windows, step by step
+
+1. Install Python 3.10 or newer from <https://www.python.org/downloads/>.
+   In the installer, tick **"Add python.exe to PATH"**.
+2. Get Alignator: on the GitHub page click **Code › Download ZIP** and unzip
+   it, for example to `C:\Tools\alignator`. Or clone it with
+   `git clone https://github.com/ztratilrec-design/alignator.git`.
+3. Open **PowerShell** in that folder: in Explorer, choose File › Open
+   Windows PowerShell, or right-click › Open in Terminal. Then run:
 
 ```bash
 pip install -e .
 ```
 
-Or, with [uv](https://docs.astral.sh/uv/):
+4. Start the editor:
 
 ```bash
-uv venv
-uv pip install -e ".[dev]"
+alignator edit
+```
+
+The editor opens in an Edge window. Use **File › Open** (Ctrl+Shift+O) to
+pick a `.mqxlz` file. You can also pass the file directly:
+`alignator edit "D:\Corpora\file.mqxlz"`. Keep the PowerShell window open
+while you work; closing it (or pressing Ctrl+C in it) stops the editor.
+
+To update later, download or `git pull` the new version. There is no need to
+reinstall, because `-e` points Python at the folder.
+
+### macOS / Linux
+
+Alignator needs Python 3.10+ and no other packages:
+
+```bash
+pip install -e .
 ```
 
 ## Use
@@ -38,7 +61,7 @@ alignator roundtrip corpus.mqxlz             # proves the file is written back u
 ### Editor
 
 ```bash
-alignator edit corpus.mqxlz
+alignator edit corpus.mqxlz      # or just: alignator edit  (then File › Open)
 ```
 
 This opens the file in an app-style Edge or Chrome window, or in your default
@@ -58,13 +81,25 @@ keeps the original as `corpus.mqxlz.bak`.
 | `Ctrl+M` | Mark as insertion |
 | `Ctrl+Shift+C` | Confirm all auto links |
 | `Ctrl+B` / `Ctrl+I` / `Ctrl+U` | Bold / italic / underline (adds a tag pair) |
+| `F9` | Copy the next missing source tag (or run of adjacent tags) into the target |
+| `Alt+F9` | Insert all missing source tags into the target |
+| `Ctrl+F8` | Remove all tags from the current cell |
 | `Ctrl+Shift+Space` | Non-breaking space |
 | `Enter` / `Esc` | Commit / discard a text edit |
 | `Ctrl+Z` / `Ctrl+Y` | Undo / redo |
-| `Ctrl+S` | Save |
+| `Ctrl+S`, `Ctrl+Shift+S`, `Ctrl+Shift+O` | Save, Save as, Open (also in the File menu) |
 | `Alt+↑` / `Alt+↓`, `Tab` | Previous / next row, switch source/target |
 | `F8` / `Shift+F8` | Next / previous issue |
 | `Ctrl+G`, `Ctrl+F`, `F1` | Go to row, filter, all hotkeys |
+
+Two kinds of memoQ `.mqxlz` files are supported:
+
+* **Alignment pairs** (LiveDocs alignment, e.g. from HTML): every operation above.
+* **Bilingual documents** (LiveDocs, e.g. from Word, with `skeleton.xml`): text
+  and tag editing, Ctrl+B/I/U written as memoQ formatting (`ctype`), `{1}`
+  placeholders, and Ctrl+L to confirm the segment (memoQ status). Split, join
+  and links are not available yet, because memoQ's format for them in this
+  file type still needs a sample.
 
 The editor also offers: filters on source and/or target text, issue type,
 severity and link type; editing of keywords and description; the "Alignment is
@@ -117,3 +152,9 @@ Fixtures (ECB website, EN→CS):
   in memoQ (join, synchro link, insertion, split, cross links, "finished").
   `tests/test_ops.py` replays those edits with Alignator and requires the
   identical structure.
+
+Client documents used as samples go in `tests/fixtures/private/`. That folder
+is ignored by git, so client content is never committed, and the tests that
+need those files are skipped when they are absent (for example
+`tests/test_bilingual.py`, which needs a memoQ bilingual document made from a
+Word file).

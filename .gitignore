@@ -7,3 +7,6 @@ build/
 .pytest_cache/
 *.report.html
 /out/
+
+# client documents used as local test samples: never commit
+tests/fixtures/private/

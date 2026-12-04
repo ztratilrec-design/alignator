@@ -62,7 +62,33 @@ _ACRO_RE = re.compile(r"\b[A-Z][A-Z0-9]*[A-Z][A-Z0-9]*\b")  # ECB, TLTRO, T2S, C
 _WORD_RE = re.compile(r"\w+", re.U)
 
 
+# Month names (EN, DE, CS incl. Czech genitive forms) next to a number count
+# as that month's number, so "31 December 2012" matches "31. 12. 2012".
+_MONTHS = {
+    1: "january jan januar jänner leden ledna lednu lednem", 2: "february feb februar únor února únoru únorem",
+    3: "march mar märz březen března březnu březnem", 4: "april apr duben dubna dubnu dubnem",
+    5: "may mai květen května květnu květnem", 6: "june jun juni červen června červnu červnem",
+    7: "july jul juli červenec července červenci červencem", 8: "august aug srpen srpna srpnu srpnem",
+    9: "september sep sept září zářím", 10: "october oct oktober říjen října říjnu říjnem",
+    11: "november nov listopad listopadu listopadem", 12: "december dec dezember prosinec prosince prosinci prosincem",
+}
+_MONTH_NUM = {name: str(n) for n, names in _MONTHS.items() for name in names.split()}
+_MONTH_RE = re.compile(
+    r"(?<=\d)(\.?[ \u00a0]+)(" + "|".join(sorted(_MONTH_NUM, key=len, reverse=True)) + r")\b\.?"
+    r"|\b(" + "|".join(sorted(_MONTH_NUM, key=len, reverse=True)) + r")\.?(?=[ \u00a0]+\d)",
+    re.I)
+
+
+def _months_to_numbers(text: str) -> str:
+    def rep(m: re.Match) -> str:
+        if m.group(2):
+            return f"{m.group(1)}{_MONTH_NUM[m.group(2).lower()]}."
+        return _MONTH_NUM[m.group(3).lower()]
+    return _MONTH_RE.sub(rep, text)
+
+
 def numbers(text: str) -> Counter:
+    text = _months_to_numbers(text)
     return Counter(re.sub(r"\D", "", n) for n in _NUM_RE.findall(text))
 
 
@@ -73,7 +99,11 @@ def anchors(text: str) -> Counter:
     """Tokens that normally survive translation unchanged."""
     c = Counter(u.rstrip(".,;:)") for u in _URL_RE.findall(text))
     # Runs of capitalised words ("PRESS RELEASE", "PAST MONTH") are headline
-    # styling, not acronyms; leave them out.
+    # styling, not acronyms; leave them out. Same for a heading set in capitals
+    # (any script, e.g. "ZPRÁVA O VZTAZÍCH").
+    letters = [ch for ch in text if ch.isalpha()]
+    if letters and sum(ch.isupper() for ch in letters) / len(letters) > 0.6:
+        return c
     text = _CAPS_RUN_RE.sub(" ", text)
     c.update(a for a in _ACRO_RE.findall(text) if len(a) >= 2)
     return c
@@ -159,7 +189,7 @@ class Checker:
         kind = link_kind(p)
         if kind in ("insertion", "cross"):
             return r   # decided by a person
-        confirmed = kind == "confirmed"
+        confirmed = p.attrs.get("mq:type") == "Confirmed"   # alignment confirmed by a person
 
         if not p.source.present and p.target.present:
             f.append(Flag("EMPTY_SOURCE", HIGH, "Target has no source counterpart (0:1).",

@@ -359,6 +359,21 @@ class Editor:
         self.redo_stack: list[tuple[str, list[Change], dict | None]] = []
         self.listeners = []   # callables(changes) to keep derived data (checks) in sync
         self.saved_depth = 0
+        self.flavor = doc.container.get("flavor", "alignment")
+
+    def _structural(self, what: str) -> None:
+        if self.flavor == "bilingual":
+            raise OpError(f"{what} is not available yet for memoQ bilingual documents: memoQ's way of "
+                          "storing it there is not known yet. Edit the text instead (cut and paste "
+                          "between rows), or send a sample exported from memoQ.")
+
+    def _set_status(self, k: int, status: str) -> Change | None:
+        p = self.doc.pairs[k]
+        if p.attrs.get("mq:status") == status:
+            return None
+        attrs = _touched(p.attrs, self.user)
+        attrs["mq:status"] = status
+        return Change(k, [p], [Pair(p.id, p.source, p.target, attrs, p.raw, True, list(p.extra))])
 
     # ----------------------------------------------------------- plumbing
     def _apply(self, changes: list[Change]) -> None:
@@ -424,6 +439,7 @@ class Editor:
     # --------------------------------------------------------- operations
     def split(self, i: int, which: str, pos: int) -> dict:
         """Ctrl+T: split a segment at position pos (characters, tags count 1)."""
+        self._structural("Split")
         def fn(w: Window):
             it = self._item(w, i, which)
             toks = it.side.tokens
@@ -449,6 +465,7 @@ class Editor:
 
     def join(self, i: int, which: str) -> dict:
         """Ctrl+J: join a segment with the next segment on the same side."""
+        self._structural("Join")
         side_of = (lambda p: p.source) if which == "s" else (lambda p: p.target)
         j = next((k for k in range(i + 1, len(self.doc.pairs)) if side_of(self.doc.pairs[k]).present), None)
         if j is None:
@@ -489,6 +506,13 @@ class Editor:
 
     def link(self, i_s: int, i_t: int, kind: str = "pair") -> dict:
         """Ctrl+L (synchro link / confirm) and Ctrl+O (cross link)."""
+        if self.flavor == "bilingual":
+            if kind == "pair" and i_s == i_t:
+                c = self._set_status(i_s, "Confirmed")
+                if c is None:
+                    raise OpError("This segment is already confirmed.")
+                return self._commit("confirm", [c])
+            self._structural("Linking segments of different rows")
         def fn(w: Window):
             s, t = self._item(w, i_s, "s"), self._item(w, i_t, "t")
             if kind == "pair" and s.link is not None and s.link is t.link and s.link.kind == "pair":
@@ -507,6 +531,7 @@ class Editor:
 
     def unlink(self, i: int, which: str) -> dict:
         """Ctrl+R: remove the link of a segment (pair, cross link or insertion)."""
+        self._structural("Removing a link")
         def fn(w: Window):
             it = self._item(w, i, which)
             if it.link is None:
@@ -516,6 +541,7 @@ class Editor:
 
     def insertion(self, i: int, which: str) -> dict:
         """Mark a segment as an insertion (no equivalent in the other language)."""
+        self._structural("Marking an insertion")
         def fn(w: Window):
             it = self._item(w, i, which)
             if it.link is not None and it.link.kind == "ins":
@@ -527,10 +553,14 @@ class Editor:
 
     def confirm_all(self) -> dict:
         """Ctrl+Shift+C: turn all automatic links into confirmed links."""
+        if self.flavor == "bilingual":
+            changes = [c for k in range(len(self.doc.pairs)) if (c := self._set_status(k, "Confirmed"))]
+            return self._commit("confirm all", changes)
         changes = []
         for k, p in enumerate(self.doc.pairs):
             if link_kind(p) == "auto":
-                np = Pair(p.id, p.source, p.target, _touched(p.attrs, self.user, type="Confirmed"), p.raw, True)
+                np = Pair(p.id, p.source, p.target, _touched(p.attrs, self.user, type="Confirmed"), p.raw, True,
+                          list(p.extra))
                 changes.append(Change(k, [p], [np]))
         return self._commit("confirm all", changes)
 
@@ -545,7 +575,7 @@ class Editor:
             raise OpError("Nothing to change.")
         ns = Side(tokens=tokens, meta=side.meta, raw_meta=side.raw_meta, changed=side.changed)
         np = Pair(p.id, ns if which == "s" else p.source, ns if which == "t" else p.target,
-                  _touched(p.attrs, self.user), p.raw, True)
+                  _touched(p.attrs, self.user), p.raw, True, list(p.extra))
         return self._commit("edit", [Change(i, [p], [np])])
 
     def nbsp_to_char(self, rows: list[int] | None = None) -> dict:
@@ -564,7 +594,7 @@ class Editor:
                     side = Side(tokens=toks, meta=side.meta, raw_meta=side.raw_meta)
                 sides.append(side)
             if hit:
-                np = Pair(p.id, sides[0], sides[1], _touched(p.attrs, self.user), p.raw, True)
+                np = Pair(p.id, sides[0], sides[1], _touched(p.attrs, self.user), p.raw, True, list(p.extra))
                 changes.append(Change(k, [p], [np]))
         if not changes:
             raise OpError("No nbsp tags found.")
