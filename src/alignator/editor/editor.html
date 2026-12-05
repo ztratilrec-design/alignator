@@ -197,7 +197,8 @@ kbd{font:11px/1 ui-monospace,Consolas,monospace;border:1px solid var(--line);bor
 <tr><td><kbd>Enter</kbd> / <kbd>Esc</kbd></td><td>Commit / discard text edits in the current segment</td></tr>
 <tr><td><kbd>Ctrl+Z</kbd> <kbd>Ctrl+Y</kbd></td><td>Undo / redo (while typing in a segment: undo typing)</td></tr>
 <tr><td><kbd>Ctrl+S</kbd></td><td>Save (the first save keeps the original as <code>.bak</code>)</td></tr>
-<tr><td><kbd>Alt+↑</kbd> <kbd>Alt+↓</kbd></td><td>Previous / next row</td></tr>
+<tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>In the first / last line of a cell: previous / next row (Alt+↑ / Alt+↓ from anywhere)</td></tr>
+<tr><td><kbd>Shift+F3</kbd></td><td>Change case of the selection (or the word at the cursor): lowercase → Title Case → UPPERCASE → lowercase</td></tr>
 <tr><td><kbd>Tab</kbd></td><td>Switch between source and target</td></tr>
 <tr><td><kbd>F8</kbd> / <kbd>Shift+F8</kbd></td><td>Next / previous row with an issue</td></tr>
 <tr><td><kbd>PgUp</kbd> <kbd>PgDn</kbd> with <kbd>Alt</kbd></td><td>Previous / next page</td></tr>
@@ -323,11 +324,16 @@ function paintCursor(){
   if(mark.t!==null)cellEl(mark.t,'t')?.classList.add('marked');
   pvHighlight();
 }
+let caretAt=null; // 'start' | 'end': where to put the caret in the next focused cell
 function focusCell(scroll=true){
   const c=cellEl(cur.i,cur.side)||cellEl(cur.i,cur.side==='s'?'t':'s');
   paintCursor();
-  if(c&&!c.classList.contains('empty')){if(document.activeElement!==c)c.focus({preventScroll:true});}
+  if(c&&!c.classList.contains('empty')){
+    if(document.activeElement!==c)c.focus({preventScroll:true});
+    if(caretAt){const r=document.createRange();r.selectNodeContents(c);r.collapse(caretAt==='start');const sel=getSelection();sel.removeAllRanges();sel.addRange(r)}
+  }
   else if(document.activeElement&&document.activeElement.classList.contains('c'))document.activeElement.blur();
+  caretAt=null;
   if(scroll)rowEl(cur.i)?.scrollIntoView({block:'nearest'});
 }
 async function goRow(i,side){
@@ -342,9 +348,67 @@ async function goRow(i,side){
   if(p!==page){page=p;await loadPage()}
   focusCell();
 }
-function moveRow(d){
+function moveRow(d,caret){
   const k=view.rows.indexOf(cur.i);if(k<0)return;
-  const nk=Math.min(view.rows.length-1,Math.max(0,k+d));goRow(view.rows[nk]);
+  const nk=Math.min(view.rows.length-1,Math.max(0,k+d));
+  if(nk===k)return;
+  caretAt=caret||null;goRow(view.rows[nk]);
+}
+
+// ------------------------------------------------- arrows between rows
+function caretRect(){
+  const sel=getSelection();if(!sel.rangeCount)return null;
+  const r=sel.getRangeAt(0).cloneRange();r.collapse(true);
+  let rc=r.getClientRects()[0];
+  if(!rc||(!rc.width&&!rc.height)){ // e.g. next to a tag: measure a temporary marker
+    const m=document.createElement('span');m.textContent='\u200b';r.insertNode(m);rc=m.getBoundingClientRect();
+    const parent=m.parentNode;m.remove();parent&&parent.normalize&&parent.normalize();
+  }
+  return rc;
+}
+function caretLine(cell){ // 'first', 'last', 'only' or null
+  const rc=caretRect();if(!rc)return null;
+  const all=document.createRange();all.selectNodeContents(cell);
+  const rects=[...all.getClientRects()].filter(x=>x.width||x.height);
+  if(!rects.length)return 'only';
+  const top=Math.min(...rects.map(x=>x.top)),bottom=Math.max(...rects.map(x=>x.bottom));
+  const lh=parseFloat(getComputedStyle(cell).lineHeight)||rc.height||18;
+  const first=rc.top-top<lh*0.6,last=bottom-rc.bottom<lh*0.6;
+  return first&&last?'only':first?'first':last?'last':null;
+}
+
+// ------------------------------------------------------ change case
+function caseCycle(cell){
+  const sel=getSelection();if(!sel.rangeCount||!cell.contains(sel.anchorNode))return say('Select text in a segment first.',true);
+  let r=sel.getRangeAt(0);
+  if(r.collapsed){ // no selection: the word at the cursor
+    const n=r.startContainer;if(n.nodeType!==3)return say('Select text in a segment first.',true);
+    let a=r.startOffset,b=a;const t=n.data,w=/[\p{L}\p{N}'’]/u;
+    while(a>0&&w.test(t[a-1]))a--;while(b<t.length&&w.test(t[b]))b++;
+    if(a===b)return say('Select text in a segment first.',true);
+    r=document.createRange();r.setStart(n,a);r.setEnd(n,b);
+  }
+  // the text nodes inside the selection, with the selected part of each
+  const parts=[];const it=document.createTreeWalker(cell,NodeFilter.SHOW_TEXT);let n;
+  while(n=it.nextNode()){
+    if(!r.intersectsNode(n)||n.parentNode.closest('.t'))continue;
+    const a=n===r.startContainer?r.startOffset:0,b=n===r.endContainer?r.endOffset:n.data.length;
+    if(b>a)parts.push([n,a,b]);
+  }
+  const txt=parts.map(([n,a,b])=>n.data.slice(a,b)).join('');
+  if(!/\p{L}/u.test(txt))return say('The selection has no letters.',true);
+  const lower=txt.toLocaleLowerCase(),upper=txt.toLocaleUpperCase();
+  const title=lower.replace(/(^|[^\p{L}\p{N}'’])(\p{L})/gu,(m,p,c)=>p+c.toLocaleUpperCase());
+  // sequence: lowercase → Title Case → UPPERCASE → lowercase (anything else starts at lowercase)
+  const next=txt===lower?title:txt===title?upper:lower;
+  const label=next===lower?'lowercase':next===title?'Title Case':'UPPERCASE';
+  if(next.length!==txt.length)return say('Cannot change the case of this text here.',true);
+  let k=0;
+  for(const [nd,a,b] of parts){const len=b-a;nd.data=nd.data.slice(0,a)+next.slice(k,k+len)+nd.data.slice(b);k+=len}
+  // keep the same text selected so Shift+F3 can be pressed again
+  const nr=document.createRange();const f=parts[0],l=parts[parts.length-1];
+  nr.setStart(f[0],f[1]);nr.setEnd(l[0],l[2]);sel.removeAllRanges();sel.addRange(nr);
+  cell.classList.add('dirty');say(`${label} – press Enter to commit (Shift+F3 again to continue).`);
 }
 
 // --------------------------------------------------------- cell editing
@@ -637,6 +701,11 @@ document.addEventListener('keydown',e=>{
   if(e.altKey&&e.key==='ArrowUp'){handled();moveRow(-1);return}
   if(e.altKey&&e.key==='PageDown'){handled();if(!$('next').disabled)$('next').click();return}
   if(e.altKey&&e.key==='PageUp'){handled();if(!$('prev').disabled)$('prev').click();return}
+  if(e.key==='F3'&&e.shiftKey&&!ctrl&&!e.altKey){handled();if(cell)caseCycle(cell);else say('Select text in a segment first.',true);return}
+  if(cell&&!ctrl&&!e.altKey&&!e.shiftKey&&(e.key==='ArrowUp'||e.key==='ArrowDown')){
+    const line=caretLine(cell),up=e.key==='ArrowUp';
+    if(line==='only'||(up&&line==='first')||(!up&&line==='last')){handled();commitCell().then(()=>moveRow(up?-1:1,up?'end':'start'));return}
+  }
   if(e.key==='F9'){handled();copyTags(e.altKey);return}
   if(ctrl&&e.key==='F8'){handled();removeTags();return}
   if(e.key==='F8'){handled();nextIssue(e.shiftKey?-1:1);return}

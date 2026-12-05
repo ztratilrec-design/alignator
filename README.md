@@ -88,7 +88,9 @@ keeps the original as `corpus.mqxlz.bak`.
 | `Enter` / `Esc` | Commit / discard a text edit |
 | `Ctrl+Z` / `Ctrl+Y` | Undo / redo |
 | `Ctrl+S`, `Ctrl+Shift+S`, `Ctrl+Shift+O` | Save, Save as, Open (also in the File menu) |
-| `Alt+↑` / `Alt+↓`, `Tab` | Previous / next row, switch source/target |
+| `↑` / `↓` | In the first / last line of a cell: previous / next row |
+| `Alt+↑` / `Alt+↓`, `Tab` | Previous / next row from anywhere, switch source/target |
+| `Shift+F3` | Change case of the selection (or the word at the cursor): lowercase → Title Case → UPPERCASE → lowercase |
 | `F8` / `Shift+F8` | Next / previous issue |
 | `Ctrl+Shift+N` | Add / edit the row comment |
 | `Ctrl+Shift+P` | Document preview on/off |
