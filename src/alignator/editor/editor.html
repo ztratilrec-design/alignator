@@ -146,7 +146,7 @@ kbd{font:11px/1 ui-monospace,Consolas,monospace;border:1px solid var(--line);bor
 <label id="fin-l"><input type="checkbox" id="fin"> Alignment is finished</label>
 </div>
 <div class="bar">
-<input type="search" id="q" placeholder="Filter text (Ctrl+F)" aria-label="Filter text">
+<input type="search" id="q" placeholder="Filter text (Ctrl+Shift+F)" aria-label="Filter text">
 <select id="side" aria-label="Search in"><option value="b">source + target</option><option value="s">source</option><option value="t">target</option></select>
 <select id="sev" aria-label="Issues"><option value="0">all rows</option><option value="1">rows with issues</option><option value="2">medium + high</option><option value="3">high only</option></select>
 <select id="kind" aria-label="Link type"><option value="">any link</option><option value="auto">auto links</option><option value="confirmed">confirmed</option><option value="unlinked">unlinked</option><option value="cross">cross links</option><option value="insertion">insertions</option></select>
@@ -202,10 +202,13 @@ kbd{font:11px/1 ui-monospace,Consolas,monospace;border:1px solid var(--line);bor
 <tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>In the first / last line of a cell: previous / next row (Alt+↑ / Alt+↓ from anywhere)</td></tr>
 <tr><td><kbd>Shift+F3</kbd></td><td>Change case of the selection (or the word at the cursor): lowercase → Title Case → UPPERCASE → lowercase</td></tr>
 <tr><td><kbd>Tab</kbd></td><td>Switch between the source and target column (each keeps its own active row)</td></tr>
+<tr><td><kbd>Shift+Tab</kbd></td><td>Switch to the other column in the same row (both cursors on the current row)</td></tr>
 <tr><td><kbd>Esc</kbd></td><td>(not editing) bring the other column's cursor to the current row</td></tr>
 <tr><td><kbd>F8</kbd> / <kbd>Shift+F8</kbd></td><td>Next / previous row with an issue</td></tr>
 <tr><td><kbd>PgUp</kbd> <kbd>PgDn</kbd> with <kbd>Alt</kbd></td><td>Previous / next page</td></tr>
-<tr><td><kbd>Ctrl+G</kbd> · <kbd>Ctrl+F</kbd></td><td>Go to row · filter text</td></tr>
+<tr><td><kbd>Ctrl+G</kbd></td><td>Go to row</td></tr>
+<tr><td><kbd>Ctrl+Shift+F</kbd></td><td>Go to the filter field</td></tr>
+<tr><td><kbd>Ctrl+F</kbd></td><td>Filter for the selected text right away (no selection: go to the filter field)</td></tr>
 <tr><td><kbd>F1</kbd></td><td>This help</td></tr>
 </table>
 <div class="legend"><span><span class="sw" style="border-top:2px solid var(--auto)"></span>auto link</span><span><span class="sw" style="border-top:3px solid var(--conf)"></span>confirmed (synchro) link</span><span><b style="color:var(--cross)">↗ n</b> cross link to row n</span><span><b style="color:var(--ins)">ins</b> insertion</span><span>hatched cell: no segment (unlinked)</span></div>
@@ -692,7 +695,12 @@ document.addEventListener('keydown',e=>{
   if(ctrl&&e.shiftKey&&k==='s'){handled();if(!S.empty)fdOpen('saveas');return}
   if(ctrl&&k==='s'){handled();if(!S.empty)save();return}
   if(S.empty)return;
-  if(ctrl&&k==='f'){handled();$('q').focus();$('q').select();return}
+  if(ctrl&&k==='f'){handled();
+    const sel=getSelection(),inGrid=sel.rangeCount&&!sel.isCollapsed&&$('grid').contains(sel.getRangeAt(0).commonAncestorContainer);
+    const txt=inGrid?domTokens(sel.getRangeAt(0).cloneContents()).filter(t=>typeof t==='string').join('').replace(/\s+/g,' ').trim():'';
+    if(e.shiftKey||!txt){$('q').focus();$('q').select();return}
+    commitCell().then(()=>{$('q').value=txt;refresh(cur.i);say(`Filtering for “${txt}” – clear the filter field (Ctrl+Shift+F, Esc) to show all rows.`)});
+    return}
   if(ctrl&&k==='g'){handled();$('goto').focus();$('goto').select();return}
   if(inField)return;
   if(ctrl&&e.shiftKey&&k==='c'){handled();safe(op('confirm_all',{}));return}
@@ -720,7 +728,9 @@ document.addEventListener('keydown',e=>{
   if(e.key==='F9'){handled();copyTags(e.altKey);return}
   if(ctrl&&e.key==='F8'){handled();removeTags();return}
   if(e.key==='F8'){handled();nextIssue(e.shiftKey?-1:1);return}
-  if(e.key==='Tab'&&!ctrl&&!e.altKey){handled();commitCell().then(()=>{pos[cur.side]=cur.i;cur.side=cur.side==='s'?'t':'s';cur.i=pos[cur.side];focusCell()});return}
+  if(e.key==='Tab'&&!ctrl&&!e.altKey){handled();
+    if(e.shiftKey){commitCell().then(()=>{cur.side=cur.side==='s'?'t':'s';pos.s=pos.t=cur.i;focusCell()});return}   // same row
+    commitCell().then(()=>{pos[cur.side]=cur.i;cur.side=cur.side==='s'?'t':'s';cur.i=pos[cur.side];focusCell()});return}
   if(cell&&e.key==='Enter'){handled();commitCell();return}
   if(cell&&e.key==='Escape'){handled();if(cell.classList.contains('dirty'))revertCell(cell);else{pos.s=pos.t=cur.i;paintCursor()}return}
 },true);
