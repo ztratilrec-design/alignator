@@ -71,6 +71,7 @@ class Session:
                 "codes": dict(codes.most_common()), "kinds": dict(kinds), "user": ed.user,
                 "comments": n_comments,
                 "version": __version__, "flavor": d.container.get("flavor", "alignment"),
+                "style": d.container.get("style", "html"),
                 "has_finished": 'mq:finished="' in d.container.get("prefix", "")[:3000],
                 "has_preview": preview.template(d) is not None}
 
@@ -238,8 +239,15 @@ class App:
                 "sep": os.sep}
 
 
+def _is_format_tag(t: Tag) -> bool:
+    """memoQ formatting (bold/italic/underline from Word etc.): memoQ shows it as
+    formatted text, not as a tag."""
+    return "ctype" in t.attrs or (t.kind in ("open", "close") and t.content == "{}")
+
+
 def _tokens(side) -> list:
-    return [t if isinstance(t, str) else [t.kind, t.name, t.content] for t in side.tokens]
+    return [t if isinstance(t, str) else [t.kind, t.name, t.content, 1 if _is_format_tag(t) else 0]
+            for t in side.tokens]
 
 
 def _from_client(items: list, old: list, other: list | None = None, style: str = "html") -> list:

@@ -63,6 +63,11 @@ label{font-size:13px;display:inline-flex;gap:5px;align-items:center;cursor:point
 .t{display:inline-block;font-size:11px;line-height:15px;padding:0 7px;margin:0 1px;color:#fff;background:var(--tag);vertical-align:1px;white-space:nowrap;cursor:default;user-select:none}
 .t.open{clip-path:polygon(0 0,calc(100% - 6px) 0,100% 50%,calc(100% - 6px) 100%,0 100%);padding-right:10px}
 .t.close{clip-path:polygon(6px 0,100% 0,100% 100%,6px 100%,0 50%);padding-left:10px}
+/* standalone tags shaped like memoQ: <rpr id="1"> opens, </rpr ...> closes */
+.t.ph.sh-open{border-radius:0;clip-path:polygon(0 0,calc(100% - 6px) 0,100% 50%,calc(100% - 6px) 100%,0 100%);padding-right:10px}
+.t.ph.sh-close{border-radius:0;clip-path:polygon(6px 0,100% 0,100% 100%,6px 100%,0 50%);padding-left:10px}
+/* formatting tags (bold/italic/underline) are shown as formatted text, like in memoQ */
+body:not(.show-fmt) .t.fmtag{display:none}
 .t.ph{border-radius:3px}.t.ch{background:var(--nb);border-radius:8px}
 .t.fmt{background:#3a8f8f}.t.src{outline:1px dashed #fff;outline-offset:-2px}
 .fb{font-weight:700}.fi{font-style:italic}.fu{text-decoration:underline}
@@ -146,6 +151,7 @@ kbd{font:11px/1 ui-monospace,Consolas,monospace;border:1px solid var(--line);bor
 <label><input type="checkbox" id="fcm"> with comments</label>
 <label><input type="checkbox" id="ctx" checked> context</label>
 <label><input type="checkbox" id="sp" checked> show spaces</label>
+<label title="Show bold/italic/underline as tags too (memoQ shows them only as formatted text)"><input type="checkbox" id="sfmt"> formatting tags</label>
 <span class="count" id="cnt"></span>
 <button id="prev">◀</button><span class="count" id="pg"></span><button id="next">▶</button>
 <input id="goto" placeholder="row #" aria-label="Go to row (Ctrl+G)">
@@ -226,7 +232,14 @@ function labels(toks){ // display labels: numbered placeholders as {1}, {2}…
   let n=0;return toks.map(t=>typeof t==='string'?null:(t[1]==='x'?'{'+(++n)+'}':t[1]));
 }
 function tagTitle(t){return t[2]&&t[2]!=='{}'?t[2]:(FMT_NAME[t[1]]||t[1])}
-function chipHtml(t,label,attr){return `<span class="t ${esc(t[0])}${attr.startsWith('data-src')?' src':''}" contenteditable="false" ${attr} title="${esc(tagTitle(t))}">${esc(label)}</span>`}
+function tagShape(t){
+  if(t[0]!=='ph'||!t[2])return '';
+  const c=t[2].trim();
+  if(/^<\//.test(c))return ' sh-close';
+  if(/^<[^!?\/][^>]*[^\/]>$/.test(c)||/^<[a-z][\w:.-]*>$/i.test(c))return ' sh-open';
+  return '';
+}
+function chipHtml(t,label,attr){return `<span class="t ${esc(t[0])}${tagShape(t)}${t[3]?' fmtag':''}${attr.startsWith('data-src')?' src':''}" contenteditable="false" ${attr} title="${esc(tagTitle(t))}">${esc(label)}</span>`}
 function tokHtml(toks){
   const lb=labels(toks);const on=[];
   return toks.map((t,k)=>{
@@ -367,13 +380,15 @@ function insertNodeAtCaret(node){
   const sel=getSelection();if(!sel.rangeCount)return;const r=sel.getRangeAt(0);r.deleteContents();r.insertNode(node);
   r.setStartAfter(node);r.collapse(true);sel.removeAllRanges();sel.addRange(r);
 }
-function chip(kind,name){const s=document.createElement('span');s.className=`t ${kind} fmt`;s.contentEditable='false';s.dataset.new=kind;s.dataset.name=name;s.title=kind==='open'?`<${name}>`:`</${name}>`;s.textContent=name;return s}
+function chip(kind,name){const s=document.createElement('span');s.className=`t ${kind} fmt${S.style==='ctype'?' fmtag':''}`;s.contentEditable='false';s.dataset.new=kind;s.dataset.name=name;s.title=kind==='open'?`<${name}>`:`</${name}>`;s.textContent=name;return s}
 function format(cell,name){
   const sel=getSelection();if(!sel.rangeCount||!cell.contains(sel.anchorNode))return;
   const r=sel.getRangeAt(0);
   const end=r.cloneRange();end.collapse(false);end.insertNode(chip('close',name));
   const st=r.cloneRange();st.collapse(true);st.insertNode(chip('open',name));
-  cell.classList.add('dirty');say(`${{b:'Bold',i:'Italic',u:'Underline'}[name]} tags added – press Enter to commit.`);
+  cell.classList.add('dirty');
+  if(S.style==='ctype'){commitCell().then(()=>say(`${{b:'Bold',i:'Italic',u:'Underline'}[name]} applied.`));return}
+  say(`${{b:'Bold',i:'Italic',u:'Underline'}[name]} tags added – press Enter to commit.`);
 }
 
 // ------------------------------------------------------------- preview
@@ -666,6 +681,9 @@ $('desc').onchange=e=>safe(op('header',{description:e.target.value},{noFocus:tru
 let qt;$('q').addEventListener('input',()=>{clearTimeout(qt);qt=setTimeout(()=>refresh(cur.i),250)});
 ['side','sev','kind','ctx'].forEach(id=>$(id).addEventListener('change',()=>refresh(cur.i)));
 $('sp').onchange=e=>document.body.classList.toggle('dots',e.target.checked);
+try{$('sfmt').checked=localStorage.getItem('alignator.fmt')==='1'}catch(e){}
+document.body.classList.toggle('show-fmt',$('sfmt').checked);
+$('sfmt').onchange=e=>{document.body.classList.toggle('show-fmt',e.target.checked);try{localStorage.setItem('alignator.fmt',e.target.checked?'1':'0')}catch(x){}};
 $('chips').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;const c=b.dataset.c;codes.has(c)?codes.delete(c):codes.add(c);b.setAttribute('aria-pressed',codes.has(c));refresh(cur.i)});
 $('prev').onclick=async()=>{await commitCell();page--;await loadPage();$('scroll').scrollTop=0};
 $('next').onclick=async()=>{await commitCell();page++;await loadPage();$('scroll').scrollTop=0};

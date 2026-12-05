@@ -108,6 +108,10 @@ Two kinds of memoQ `.mqxlz` files are supported:
   and links are not available yet, because memoQ's format for them in this
   file type still needs a sample.
 
+Formatting from Word and similar files (bold, italic, underline) is shown as
+formatted text, as in memoQ. The **formatting tags** checkbox also shows it
+as tags, for when you need to move or delete one.
+
 The editor also offers: filters on source and/or target text, issue type,
 severity and link type; editing of keywords and description; the "Alignment is
 finished" checkbox; and batch rules (nbsp *tags* → memoQ nbsp characters,

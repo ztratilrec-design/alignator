@@ -126,8 +126,17 @@ def anchors(text: str) -> Counter:
     return c
 
 
+def _is_format(t) -> bool:
+    return "ctype" in t.attrs or (t.kind in ("open", "close") and t.content == "{}")
+
+
 def tag_profile(side: Side) -> Counter:
-    return Counter((t.kind, t.name) for t in side.tags if t.kind != "ch")
+    """Real tags (markup, placeholders); formatting (bold/italic/underline) is separate."""
+    return Counter((t.kind, t.name) for t in side.tags if t.kind != "ch" and not _is_format(t))
+
+
+def format_profile(side: Side) -> Counter:
+    return Counter(t.name for t in side.tags if t.kind == "open" and _is_format(t))
 
 
 def _fmt(c: Counter) -> str:
@@ -249,6 +258,11 @@ class Checker:
         if sp != tp:
             f.append(Flag("TAGS", MEDIUM, f"Tags differ – source: {_tagfmt(sp) or 'none'}; "
                                           f"target: {_tagfmt(tp) or 'none'}."))
+        sf, tf = format_profile(p.source), format_profile(p.target)
+        if set(sf) != set(tf):
+            names = {"b": "bold", "i": "italic", "u": "underline", "sup": "superscript", "sub": "subscript"}
+            fmt = lambda c: ", ".join(names.get(k, k) for k in sorted(c)) or "none"
+            f.append(Flag("FORMAT", LOW, f"Formatting differs – source: {fmt(sf)}; target: {fmt(tf)}."))
 
         if confirmed:
             return r   # the link was confirmed by a person: only content checks apply

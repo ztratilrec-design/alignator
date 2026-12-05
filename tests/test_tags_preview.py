@@ -93,3 +93,13 @@ def test_text_quotes_and_tagged_whitespace_written_as_memoq_does():
     p.source.changed = True
     assert p.source.meta["endingws"] == " "
     assert mqxlz.serialize_unit(p, "\n") == unit
+
+
+def test_formatting_is_not_a_tag_issue():
+    from alignator.check.signals import format_profile, tag_profile
+    from alignator.server import _tokens
+    p = mqxlz.parse_unit(UNIT)
+    assert sorted(n for (_, n) in tag_profile(p.source)) == ["rpr", "rpr"]
+    assert sorted(format_profile(p.source)) == ["b", "u"]
+    flags = [t[3] for t in _tokens(p.source) if not isinstance(t, str)]
+    assert flags == [1, 0, 1, 0, 1, 1, 0]   # b, rpr, u, tab, /b, /u, /rpr
