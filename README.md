@@ -75,8 +75,8 @@ keeps the original as `corpus.mqxlz.bak`.
 |---|---|
 | `Ctrl+T` (or `Alt+T`) | Split the segment at the cursor |
 | `Ctrl+J` | Join with the next segment on the same side |
-| `Ctrl+L` | Synchro link of the marked source and target (click one of each), or confirm an auto link |
-| `Ctrl+O` | Cross link of the marked source and target |
+| `Ctrl+L` | Synchro link of the active source and the active target segment, or confirm an auto link (source and target have separate cursors, as in memoQ) |
+| `Ctrl+O` | Cross link of the active source and the active target segment |
 | `Ctrl+R` | Remove the link |
 | `Ctrl+M` | Mark as insertion |
 | `Ctrl+Shift+C` | Confirm all auto links |
@@ -98,8 +98,10 @@ keeps the original as `corpus.mqxlz.bak`.
 
 Two kinds of memoQ `.mqxlz` files are supported:
 
-* **Alignment pairs** (LiveDocs alignment, e.g. from HTML): every operation above.
-* **Bilingual documents** (LiveDocs, from .doc/.docx, with `skeleton.xml`):
+* **Alignment pairs** (LiveDocs alignments made from two files: HTML, Word,
+  Excel …): every operation above.
+* **Bilingual documents** (sent to LiveDocs from the translation editor, or
+  imported bilingual CSV/TMX/Excel files, with `skeleton.xml`):
   text and tag editing, Ctrl+B/I/U written as memoQ formatting (`ctype`),
   `{1}` placeholders and Word tags (`rpr`, `bmk`, `tab`), and Ctrl+L to
   confirm the segment (memoQ status). A **live document preview**

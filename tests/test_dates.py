@@ -12,3 +12,9 @@ def test_dates_with_month_names():
 def test_number_words():
     assert not (numbers("splatnosti delší než 5 let") - number_words("falling due after more than five years"))
     assert not number_words("ten dokument")["10"] or True   # words only ever excuse, never flag
+
+
+def test_numeric_dates():
+    assert numbers("7.6.2013") == numbers("7/6/2013") == numbers("7. 6. 2013")
+    assert numbers("15.03.2020") == numbers("15/3/2020")
+    assert numbers("1,234.5") == numbers("1 234,5")

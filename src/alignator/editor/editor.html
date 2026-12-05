@@ -41,10 +41,12 @@ label{font-size:13px;display:inline-flex;gap:5px;align-items:center;cursor:point
 .n{font-size:12px;color:var(--mut);text-align:right;padding:4px 6px;background:var(--hd);cursor:default;user-select:none}
 .c{padding:3px 8px;white-space:pre-wrap;overflow-wrap:anywhere;outline:none;cursor:text;border-left:3px solid transparent}
 .c.empty{background:repeating-linear-gradient(135deg,var(--empty) 0 6px,transparent 6px 12px);cursor:default}
-.row.cur .c,.row.cur .lk{background-color:var(--cur)}
-.row.cur .c.empty{background:repeating-linear-gradient(135deg,var(--cur) 0 6px,transparent 6px 12px)}
+.c.curcell{background-color:var(--cur)}
+.c.curcell.empty{background:repeating-linear-gradient(135deg,var(--cur) 0 6px,transparent 6px 12px)}
+.row.cur .n{background:var(--cur);color:var(--ink);font-weight:600}
+.row.curo .n{box-shadow:inset -3px 0 var(--mark)}
 .c.focus{box-shadow:inset 0 0 0 2px var(--mark)}
-.c.marked{border-left-color:var(--mark)}
+.c.curcell{border-left-color:var(--mark)}
 .c.dirty{box-shadow:inset 0 0 0 2px #e0a100}
 .row.s3 .n{box-shadow:inset 4px 0 var(--nb)}.row.s2 .n{box-shadow:inset 4px 0 #e0a100}.row.s1 .n{box-shadow:inset 4px 0 #8fa7c8}
 .lk{position:relative;font-size:11px;user-select:none}
@@ -181,8 +183,8 @@ kbd{font:11px/1 ui-monospace,Consolas,monospace;border:1px solid var(--line);bor
 <table>
 <tr><td><kbd>Ctrl+T</kbd> / <kbd>Alt+T</kbd></td><td>Split the segment at the cursor. Alt+T is for browsers that reserve Ctrl+T for new tabs.</td></tr>
 <tr><td><kbd>Ctrl+J</kbd></td><td>Join the segment with the next segment on the same side</td></tr>
-<tr><td><kbd>Ctrl+L</kbd></td><td>Synchro link: link the marked source with the marked target (click one source and one target cell to mark them). On an auto link: confirm it.</td></tr>
-<tr><td><kbd>Ctrl+O</kbd></td><td>Cross link the marked source and target (segments not in the same order)</td></tr>
+<tr><td><kbd>Ctrl+L</kbd></td><td>Synchro link: link the active source segment with the active target segment. Source and target have separate cursors, as in memoQ: click (or move to) a source segment, then a target segment. When both are in the same row with an auto link: confirm it.</td></tr>
+<tr><td><kbd>Ctrl+O</kbd></td><td>Cross link the active source and target segments (segments not in the same order)</td></tr>
 <tr><td><kbd>Ctrl+R</kbd></td><td>Remove the link of the current segment</td></tr>
 <tr><td><kbd>Ctrl+M</kbd></td><td>Mark the current segment as insertion (no equivalent in the other language)</td></tr>
 <tr><td><kbd>Ctrl+Shift+C</kbd></td><td>Confirm all auto links</td></tr>
@@ -199,7 +201,8 @@ kbd{font:11px/1 ui-monospace,Consolas,monospace;border:1px solid var(--line);bor
 <tr><td><kbd>Ctrl+S</kbd></td><td>Save (the first save keeps the original as <code>.bak</code>)</td></tr>
 <tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>In the first / last line of a cell: previous / next row (Alt+↑ / Alt+↓ from anywhere)</td></tr>
 <tr><td><kbd>Shift+F3</kbd></td><td>Change case of the selection (or the word at the cursor): lowercase → Title Case → UPPERCASE → lowercase</td></tr>
-<tr><td><kbd>Tab</kbd></td><td>Switch between source and target</td></tr>
+<tr><td><kbd>Tab</kbd></td><td>Switch between the source and target column (each keeps its own active row)</td></tr>
+<tr><td><kbd>Esc</kbd></td><td>(not editing) bring the other column's cursor to the current row</td></tr>
 <tr><td><kbd>F8</kbd> / <kbd>Shift+F8</kbd></td><td>Next / previous row with an issue</td></tr>
 <tr><td><kbd>PgUp</kbd> <kbd>PgDn</kbd> with <kbd>Alt</kbd></td><td>Previous / next page</td></tr>
 <tr><td><kbd>Ctrl+G</kbd> · <kbd>Ctrl+F</kbd></td><td>Go to row · filter text</td></tr>
@@ -215,7 +218,8 @@ kbd{font:11px/1 ui-monospace,Consolas,monospace;border:1px solid var(--line);bor
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const PAGE=150;
-let S={},view={rows:[],hits:[]},page=0,rows=new Map(),cur={i:0,side:'s'},mark={s:null,t:null},codes=new Set(),busy=false;
+let S={},view={rows:[],hits:[]},page=0,rows=new Map(),cur={i:0,side:'s'},pos={s:0,t:0},codes=new Set(),busy=false;
+// cur = the active cell (row + column); pos = the active row of each column (memoQ-style separate cursors)
 
 // ------------------------------------------------------------- server
 async function api(path,body){
@@ -317,16 +321,19 @@ async function reloadState(){S=await api('/api/state');stateUi()}
 const rowEl=i=>$('grid').querySelector(`.row[data-i="${i}"]`);
 const cellEl=(i,side)=>rowEl(i)?.querySelector(`.c.side-${side}`);
 function paintCursor(){
-  $('grid').querySelectorAll('.row.cur').forEach(e=>e.classList.remove('cur'));
-  $('grid').querySelectorAll('.c.marked').forEach(e=>e.classList.remove('marked'));
+  pos[cur.side]=cur.i;
+  $('grid').querySelectorAll('.row.cur,.row.curo').forEach(e=>e.classList.remove('cur','curo'));
+  $('grid').querySelectorAll('.c.curcell').forEach(e=>e.classList.remove('curcell'));
   rowEl(cur.i)?.classList.add('cur');
-  if(mark.s!==null)cellEl(mark.s,'s')?.classList.add('marked');
-  if(mark.t!==null)cellEl(mark.t,'t')?.classList.add('marked');
+  const o=cur.side==='s'?'t':'s';
+  if(pos[o]!==cur.i)rowEl(pos[o])?.classList.add('curo');
+  cellEl(pos.s,'s')?.classList.add('curcell');
+  cellEl(pos.t,'t')?.classList.add('curcell');
   pvHighlight();
 }
 let caretAt=null; // 'start' | 'end': where to put the caret in the next focused cell
 function focusCell(scroll=true){
-  const c=cellEl(cur.i,cur.side)||cellEl(cur.i,cur.side==='s'?'t':'s');
+  const c=cellEl(cur.i,cur.side);
   paintCursor();
   if(c&&!c.classList.contains('empty')){
     if(document.activeElement!==c)c.focus({preventScroll:true});
@@ -582,7 +589,7 @@ function confirmBox(text){ // in-page confirm (no blocking browser dialogs)
 }
 function pvAuto(){let want=true;try{want=localStorage.getItem('alignator.preview')!=='0'}catch(e){}pvShow(!!S.has_preview&&want)}
 async function startDoc(state){
-  S=state;mark={s:null,t:null};cur={i:0,side:'s'};codes.clear();$('q').value='';$('sev').value='0';$('kind').value='';
+  S=state;pos={s:0,t:0};cur={i:0,side:'s'};codes.clear();$('q').value='';$('sev').value='0';$('kind').value='';
   stateUi();await refresh(0);focusCell();pvAuto();
 }
 
@@ -597,7 +604,7 @@ async function op(name,args,opt={}){
     if(opt.cursor)cur=opt.cursor(res);
     else if(res.added!==res.removed&&cur.i>=res.lo+res.removed)cur.i+=res.added-res.removed;
     cur.i=Math.max(0,Math.min(cur.i,S.total-1));
-    if(opt.clearMarks!==false&&name!=='edit')mark={s:null,t:null};
+    if(name!=='edit'){pos.s=pos.t=cur.i}
     await refresh(cur.i);
     if(!opt.noFocus)focusCell(false);else paintCursor();
     pvRefresh();
@@ -619,10 +626,12 @@ async function doLink(kind){
     if(kind==='link')return safe(op('link',{s:cur.i,t:cur.i}));
     return say('Cross links are not available for memoQ bilingual documents yet.',true);
   }
-  if(kind==='link'&&r&&r.kind==='auto'&&(mark.s===null||mark.s===cur.i)&&(mark.t===null||mark.t===cur.i))
-    return safe(op('link',{s:cur.i,t:cur.i}));
-  if(mark.s===null||mark.t===null)return say('Click a source segment and a target segment to mark them, then press '+(kind==='cross'?'Ctrl+O':'Ctrl+L')+'.',true);
-  const s=mark.s,t=mark.t;
+  pos[cur.side]=cur.i;
+  const s=pos.s,t=pos.t;
+  if(kind==='link'&&s===t&&r&&r.kind==='auto')return safe(op('link',{s,t}));
+  const rs=rows.get(s),rt=rows.get(t);   // (rows on another page: the server checks)
+  if(rs&&!rs.s)return say(`Row ${s+1} has no source segment: put the source cursor on a source segment.`,true);
+  if(rt&&!rt.t)return say(`Row ${t+1} has no target segment: put the target cursor on a target segment.`,true);
   safe(op(kind,{s,t},{cursor:res=>({i:Math.min(s,t),side:'s'})}));
 }
 async function curOp(name){
@@ -653,8 +662,8 @@ $('grid').addEventListener('mousedown',e=>{
   const i=+row.dataset.i,c=e.target.closest('.c');
   const dirty=document.querySelector('.c.dirty');
   if(dirty&&dirty!==c)commitCell();
+  if(c)cur.side=c.dataset.side;
   cur.i=i;
-  if(c){cur.side=c.dataset.side;if(!c.classList.contains('empty'))mark[cur.side]=i}
   paintCursor();
 });
 $('grid').addEventListener('focusin',e=>{const c=e.target.closest('.c');if(c)c.classList.add('focus')});
@@ -709,9 +718,9 @@ document.addEventListener('keydown',e=>{
   if(e.key==='F9'){handled();copyTags(e.altKey);return}
   if(ctrl&&e.key==='F8'){handled();removeTags();return}
   if(e.key==='F8'){handled();nextIssue(e.shiftKey?-1:1);return}
-  if(e.key==='Tab'&&!ctrl&&!e.altKey){handled();commitCell().then(()=>{cur.side=cur.side==='s'?'t':'s';focusCell()});return}
+  if(e.key==='Tab'&&!ctrl&&!e.altKey){handled();commitCell().then(()=>{pos[cur.side]=cur.i;cur.side=cur.side==='s'?'t':'s';cur.i=pos[cur.side];focusCell()});return}
   if(cell&&e.key==='Enter'){handled();commitCell();return}
-  if(cell&&e.key==='Escape'){handled();if(cell.classList.contains('dirty'))revertCell(cell);else{mark={s:null,t:null};paintCursor()}return}
+  if(cell&&e.key==='Escape'){handled();if(cell.classList.contains('dirty'))revertCell(cell);else{pos.s=pos.t=cur.i;paintCursor()}return}
 },true);
 
 const menu=$('m-file');

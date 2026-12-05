@@ -104,9 +104,19 @@ def number_words(text: str) -> Counter:
     return Counter(_WORD_NUM[w.lower()] for w in _NUMWORD_RE.findall(text))
 
 
+# Numeric dates: 7.6.2013 / 7. 6. 2013 / 7/6/2013 / 2013-06-07 are day, month, year
+_DATE_RE = re.compile(r"\b(\d{1,2})\.[ \u00a0]?(\d{1,2})\.[ \u00a0]?(\d{4})\b")
+
+
+def _norm_num(n: str) -> str:
+    d = re.sub(r"\D", "", n)
+    return d.lstrip("0") or "0" if len(d) <= 2 else d   # 03 = 3 (days, months)
+
+
 def numbers(text: str) -> Counter:
     text = _months_to_numbers(text)
-    return Counter(re.sub(r"\D", "", n) for n in _NUM_RE.findall(text))
+    text = _DATE_RE.sub(r"\1 \2 \3", text)
+    return Counter(_norm_num(n) for n in _NUM_RE.findall(text))
 
 
 _CAPS_RUN_RE = re.compile(r"\b[A-Z]{2,}(?:[\s\-–]+[A-Z]{2,})+\b")
@@ -189,12 +199,14 @@ class Checker:
     # Length model: log(len_t / len_s) is roughly normal for a language
     # pair; median/MAD make it robust to the misalignments we look for.
     def _fit_length_model(self) -> None:
+        # learn only from translated pairs: identical source/target (names,
+        # numbers, URLs) would make the spread look unrealistically tight
         lr = [math.log(len(t) / len(s)) for s, t in zip(self.src, self.tgt)
-              if len(s) >= self.min_len and len(t) >= self.min_len]
+              if len(s) >= self.min_len and len(t) >= self.min_len and s.strip() != t.strip()]
         if len(lr) >= 10:
             self.lr_med = statistics.median(lr)
             mad = statistics.median(abs(x - self.lr_med) for x in lr)
-            self.lr_sd = max(1.4826 * mad, 0.05)
+            self.lr_sd = max(1.4826 * mad, 0.12)
         else:
             self.lr_med, self.lr_sd = 0.0, 0.25
 
