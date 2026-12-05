@@ -449,6 +449,39 @@ async function commitCell(){
   catch(e){return false}
 }
 function revertCell(c){const r=rows.get(+c.closest('.row').dataset.i);if(!r)return;c.innerHTML=tokHtml(c.dataset.side==='s'?r.s:r.t);c.classList.remove('dirty');say('Edit discarded.')}
+function setCaretPos(cell,pos){ // inverse of caretPos (characters, a tag counts as one)
+  let left=pos;const r=document.createRange();let done=false;
+  const walk=n=>{for(const ch of n.childNodes){if(done)return;
+    if(ch.nodeType===3){if(left<=ch.data.length){r.setStart(ch,left);done=true;return}left-=ch.data.length}
+    else if(ch.nodeType===1){
+      if(ch.dataset&&(ch.dataset.k!==undefined||ch.dataset.src!==undefined||ch.dataset.new)){left-=1;if(left<=0){r.setStartAfter(ch);done=true;return}}
+      else walk(ch)}}};
+  walk(cell);
+  if(!done){r.selectNodeContents(cell);r.collapse(false)}else r.collapse(true);
+  const sel=getSelection();sel.removeAllRanges();sel.addRange(r);
+}
+// Typed spaces and nbsp's: wrap them like rendered ones so "show spaces" marks them at once.
+function markSpaces(cell){
+  const pos=caretPos(cell);
+  let changed=false;
+  // markers that now hold more than their one character (typing next to them) are unwrapped
+  cell.querySelectorAll('span.sp,span.nb').forEach(sp=>{
+    const want=sp.classList.contains('sp')?' ':'\u00a0';
+    if(sp.textContent!==want){sp.replaceWith(document.createTextNode(sp.textContent));changed=true}
+  });
+  const texts=[];const it=document.createTreeWalker(cell,NodeFilter.SHOW_TEXT);let n;
+  while(n=it.nextNode()){if(n.parentNode.closest('.t,.sp,.nb'))continue;if(/[ \u00a0]/.test(n.data))texts.push(n)}
+  for(const t of texts){
+    const frag=document.createDocumentFragment();
+    for(const part of t.data.split(/([ \u00a0])/)){
+      if(!part)continue;
+      if(part===' '||part==='\u00a0'){const sp=document.createElement('span');sp.className=part===' '?'sp':'nb';sp.textContent=part;frag.appendChild(sp)}
+      else frag.appendChild(document.createTextNode(part));
+    }
+    t.replaceWith(frag);changed=true;
+  }
+  if(changed){cell.normalize();if(pos!==null)setCaretPos(cell,pos)}
+}
 function insertNodeAtCaret(node){
   const sel=getSelection();if(!sel.rangeCount)return;const r=sel.getRangeAt(0);r.deleteContents();r.insertNode(node);
   r.setStartAfter(node);r.collapse(true);sel.removeAllRanges();sel.addRange(r);
@@ -672,8 +705,9 @@ $('grid').addEventListener('mousedown',e=>{
 });
 $('grid').addEventListener('focusin',e=>{const c=e.target.closest('.c');if(c)c.classList.add('focus')});
 $('grid').addEventListener('focusout',e=>{const c=e.target.closest('.c');if(c){c.classList.remove('focus');if(c.classList.contains('dirty'))setTimeout(()=>{if(document.activeElement!==c)commitCell()},0)}});
-$('grid').addEventListener('input',e=>{const c=e.target.closest('.c');if(c)c.classList.add('dirty')});
-$('grid').addEventListener('paste',e=>{const c=e.target.closest('.c');if(!c)return;e.preventDefault();const t=(e.clipboardData.getData('text/plain')||'').replace(/[\r\n]+/g,' ');insertNodeAtCaret(document.createTextNode(t));c.classList.add('dirty')});
+$('grid').addEventListener('input',e=>{const c=e.target.closest('.c');if(!c)return;c.classList.add('dirty');if(!e.isComposing)markSpaces(c)});
+$('grid').addEventListener('compositionend',e=>{const c=e.target.closest('.c');if(c)markSpaces(c)});
+$('grid').addEventListener('paste',e=>{const c=e.target.closest('.c');if(!c)return;e.preventDefault();const t=(e.clipboardData.getData('text/plain')||'').replace(/[\r\n]+/g,' ');insertNodeAtCaret(document.createTextNode(t));c.classList.add('dirty');markSpaces(c)});
 $('grid').addEventListener('drop',e=>{if(e.target.closest('.c'))e.preventDefault()});
 
 document.addEventListener('keydown',e=>{
@@ -703,7 +737,7 @@ document.addEventListener('keydown',e=>{
   if(ctrl&&k==='g'){handled();$('goto').focus();$('goto').select();return}
   if(inField)return;
   if(ctrl&&e.shiftKey&&k==='c'){handled();safe(op('confirm_all',{}));return}
-  if(ctrl&&e.shiftKey&&(e.code==='Space'||k===' ')){handled();if(cell){insertNodeAtCaret(document.createTextNode('\u00a0'));cell.classList.add('dirty')}return}
+  if(ctrl&&e.shiftKey&&(e.code==='Space'||k===' ')){handled();if(cell){insertNodeAtCaret(document.createTextNode('\u00a0'));cell.classList.add('dirty');markSpaces(cell)}return}
   if((ctrl&&!e.shiftKey&&k==='t')||(e.altKey&&k==='t')){handled();doSplit();return}
   if(ctrl&&!e.shiftKey){
     if(k==='j'){handled();curOp('join');return}
