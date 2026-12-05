@@ -471,6 +471,23 @@ class Editor:
         if self.flavor == "bilingual":
             return self._join_bilingual(i)
         side_of = (lambda p: p.source) if which == "s" else (lambda p: p.target)
+        other_of = (lambda p: p.target) if which == "s" else (lambda p: p.source)
+        p = self.doc.pairs[i]
+        if not side_of(p).present:
+            # Cursor on an empty cell: join this half row with the neighbouring
+            # half row that has the missing side (source-only + target-only -> one row).
+            if not other_of(p).present:
+                raise OpError("There is no segment in this row.")
+            for j in (i + 1, i - 1):
+                if 0 <= j < len(self.doc.pairs):
+                    q = self.doc.pairs[j]
+                    if side_of(q).present and not other_of(q).present:
+                        s_i, t_i = (j, i) if which == "s" else (i, j)
+                        res = self.link(s_i, t_i)
+                        res["op"] = "join"
+                        return res
+            raise OpError("Nothing to join: the neighbouring rows are not half rows with the missing "
+                          "segment. Put the cursor on a segment to join it with the next one.")
         j = next((k for k in range(i + 1, len(self.doc.pairs)) if side_of(self.doc.pairs[k]).present), None)
         if j is None:
             raise OpError("There is no next segment to join with.")

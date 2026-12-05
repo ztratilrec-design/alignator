@@ -182,7 +182,7 @@ kbd{font:11px/1 ui-monospace,Consolas,monospace;border:1px solid var(--line);bor
 <h2 id="help-h">Hotkeys</h2>
 <table>
 <tr><td><kbd>Ctrl+T</kbd> / <kbd>Alt+T</kbd></td><td>Split the segment at the cursor. Alt+T is for browsers that reserve Ctrl+T for new tabs.</td></tr>
-<tr><td><kbd>Ctrl+J</kbd></td><td>Join the segment with the next segment on the same side</td></tr>
+<tr><td><kbd>Ctrl+J</kbd></td><td>Join the segment with the next segment on the same side. On an empty cell: join the two half rows (this row's segment with the neighbouring row's segment of the other language) into one row</td></tr>
 <tr><td><kbd>Ctrl+L</kbd></td><td>Synchro link: link the active source segment with the active target segment. Source and target have separate cursors, as in memoQ: click (or move to) a source segment, then a target segment. When both are in the same row with an auto link: confirm it.</td></tr>
 <tr><td><kbd>Ctrl+O</kbd></td><td>Cross link the active source and target segments (segments not in the same order)</td></tr>
 <tr><td><kbd>Ctrl+R</kbd></td><td>Remove the link of the current segment</td></tr>
@@ -636,7 +636,9 @@ async function doLink(kind){
 }
 async function curOp(name){
   await commitCell();
-  const r=rows.get(cur.i);if(!r||r[cur.side]===null)return say('There is no segment here.',true);
+  const r=rows.get(cur.i);
+  // join from an empty cell merges two half rows (the server decides)
+  if(!r||(r[cur.side]===null&&name!=='join'))return say('There is no segment here.',true);
   safe(op(name,{i:cur.i,side:cur.side}));
 }
 async function save(){

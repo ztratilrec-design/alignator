@@ -118,3 +118,20 @@ def test_copy_source_tags_html_style():
     ed.edit(i, "t", _from_client([{"src": 0}, "Vývoj v TIPS", {"src": 2}], tgt, src, "html"))
     xml = mqxlz.serialize_inline(doc.pairs[i].target.tokens, "html")
     assert xml == '<bpt id="1" rid="1">&lt;em&gt;</bpt>Vývoj v TIPS<ept id="2" rid="1">&lt;/em&gt;</ept>'
+
+
+def test_join_half_rows_from_empty_cell():
+    doc = mqxlz.read(V1)
+    ed = Editor(doc, user="t")
+    src, tgt = doc.pairs[717].source.plain(), doc.pairs[717].target.plain()
+    ed.insertion(717, "s")                       # pair -> source-only row 717 + target-only row 718
+    assert not doc.pairs[717].target.present and not doc.pairs[718].source.present
+    ed.join(717, "t")                            # cursor in the empty target cell of row 717
+    p = doc.pairs[717]
+    assert (p.source.plain(), p.target.plain()) == (src, tgt) and link_kind(p) == "confirmed"
+    ed.undo(); ed.undo()
+    ed.insertion(717, "s")
+    ed.join(718, "s")                            # or in the empty source cell of row 718
+    assert doc.pairs[717].target.plain() == tgt
+    with pytest.raises(OpError):
+        ed.join(708, "s")                        # row 709 (source empty) next to a full pair: nothing to join
