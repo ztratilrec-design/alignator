@@ -135,3 +135,14 @@ def test_join_half_rows_from_empty_cell():
     assert doc.pairs[717].target.plain() == tgt
     with pytest.raises(OpError):
         ed.join(708, "s")                        # row 709 (source empty) next to a full pair: nothing to join
+
+
+def test_join_half_rows_from_the_segment_side():
+    doc = mqxlz.read(V1)
+    ed = Editor(doc, user="t")
+    src, tgt = doc.pairs[717].source.plain(), doc.pairs[717].target.plain()
+    nxt = doc.pairs[718].source.plain()
+    ed.insertion(717, "s")                       # source-only row 718, target-only row 719 (1-based)
+    ed.join(717, "s")                            # cursor on the source text: joins with the half row below
+    assert (doc.pairs[717].source.plain(), doc.pairs[717].target.plain()) == (src, tgt)
+    assert doc.pairs[718].source.plain() == nxt   # the next row was not touched

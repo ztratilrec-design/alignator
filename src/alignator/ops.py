@@ -473,6 +473,16 @@ class Editor:
         side_of = (lambda p: p.source) if which == "s" else (lambda p: p.target)
         other_of = (lambda p: p.target) if which == "s" else (lambda p: p.source)
         p = self.doc.pairs[i]
+        if side_of(p).present and not other_of(p).present and i + 1 < len(self.doc.pairs):
+            # A half row followed by the complementary half row (source-only above
+            # target-only, or the reverse): join the two halves into one row, the
+            # same as Ctrl+J from the empty cell.
+            q = self.doc.pairs[i + 1]
+            if other_of(q).present and not side_of(q).present:
+                s_i, t_i = (i, i + 1) if which == "s" else (i + 1, i)
+                res = self.link(s_i, t_i)
+                res["op"] = "join"
+                return res
         if not side_of(p).present:
             # Cursor on an empty cell: join this half row with the neighbouring
             # half row that has the missing side (source-only + target-only -> one row).
