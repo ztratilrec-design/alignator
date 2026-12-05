@@ -82,6 +82,15 @@ class Pair:
     raw: str = ""        # original serialized unit, if read from a file
     dirty: bool = False  # set when the pair was changed and must be re-serialized
     extra: list = field(default_factory=list)  # other unit-level XML, kept verbatim
+    notes: list = field(default_factory=list)  # comments (XLIFF <note>, memoQ row comments)
+
+    def copy(self, **changes) -> "Pair":
+        """A changed copy (marked dirty) that keeps everything else, comments included."""
+        import dataclasses
+        changes.setdefault("dirty", True)
+        changes.setdefault("extra", list(self.extra))
+        changes.setdefault("notes", list(self.notes))
+        return dataclasses.replace(self, **changes)
 
 
 LINK_KINDS = ("auto", "confirmed", "unlinked", "cross", "insertion")

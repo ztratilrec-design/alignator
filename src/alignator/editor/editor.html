@@ -93,7 +93,12 @@ label{font-size:13px;display:inline-flex;gap:5px;align-items:center;cursor:point
 #pv-bar b{font-weight:600}
 #pv-bar select,#pv-bar button{min-height:24px;padding:1px 6px;font-size:12px;cursor:pointer}
 #pv iframe{flex:1;border:0;width:100%;background:#fff}
+.iss .cm{cursor:pointer;border-radius:3px}
+.iss .cm:hover{background:var(--cur)}
 .iss .cm b{color:var(--conf)}
+.iss .cm span{white-space:pre-wrap}
+.n.has-cm::after{content:"";display:inline-block;width:7px;height:7px;margin-left:4px;border-radius:50%;background:var(--conf);vertical-align:1px}
+#cdlg textarea{font:inherit;font-size:15px;width:100%;min-height:140px;padding:8px;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--ink);resize:vertical}
 footer{border-top:1px solid var(--line);background:var(--hd);padding:4px 12px;font-size:12.5px;display:flex;gap:12px;align-items:center;min-height:30px}
 #msg{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #msg.err{color:var(--nb);font-weight:600}
@@ -138,6 +143,7 @@ kbd{font:11px/1 ui-monospace,Consolas,monospace;border:1px solid var(--line);bor
 <select id="side" aria-label="Search in"><option value="b">source + target</option><option value="s">source</option><option value="t">target</option></select>
 <select id="sev" aria-label="Issues"><option value="0">all rows</option><option value="1">rows with issues</option><option value="2">medium + high</option><option value="3">high only</option></select>
 <select id="kind" aria-label="Link type"><option value="">any link</option><option value="auto">auto links</option><option value="confirmed">confirmed</option><option value="unlinked">unlinked</option><option value="cross">cross links</option><option value="insertion">insertions</option></select>
+<label><input type="checkbox" id="fcm"> with comments</label>
 <label><input type="checkbox" id="ctx" checked> context</label>
 <label><input type="checkbox" id="sp" checked> show spaces</label>
 <span class="count" id="cnt"></span>
@@ -159,6 +165,11 @@ kbd{font:11px/1 ui-monospace,Consolas,monospace;border:1px solid var(--line);bor
 <div class="fl-row"><input id="fd-name" placeholder="File name" aria-label="File name"><button id="fd-cancel">Cancel</button><button id="fd-ok" class="primary">Open</button></div>
 <p class="count" id="fd-msg"></p>
 </div></div>
+<div id="cdlg" class="dlg" role="dialog" aria-modal="true" aria-labelledby="cd-h"><div>
+<h2 id="cd-h">Comment</h2>
+<textarea id="cd-text" aria-label="Comment text" placeholder="Comment for this row (empty = no comment)"></textarea>
+<div class="fl-row"><span class="count" style="flex:1">Ctrl+Enter = OK · Esc = Cancel</span><button id="cd-del">Delete</button><button id="cd-cancel">Cancel</button><button id="cd-ok" class="primary">OK</button></div>
+</div></div>
 <div id="help" role="dialog" aria-modal="true" aria-labelledby="help-h"><div>
 <h2 id="help-h">Hotkeys</h2>
 <table>
@@ -173,6 +184,7 @@ kbd{font:11px/1 ui-monospace,Consolas,monospace;border:1px solid var(--line);bor
 <tr><td><kbd>F9</kbd></td><td>Copy the next missing source tag (or run of adjacent tags) into the target at the cursor</td></tr>
 <tr><td><kbd>Alt+F9</kbd></td><td>Insert all missing source tags into the target at the cursor</td></tr>
 <tr><td><kbd>Ctrl+F8</kbd></td><td>Remove all tags from the current cell</td></tr>
+<tr><td><kbd>Ctrl+Shift+N</kbd></td><td>Add / edit the comment of the current row (or click a comment in the issues column)</td></tr>
 <tr><td><kbd>Ctrl+Shift+P</kbd></td><td>Show / hide the document preview (memoQ bilingual documents with a preview)</td></tr>
 <tr><td><kbd>Ctrl+Shift+O</kbd> · <kbd>Ctrl+Shift+S</kbd></td><td>File › Open · Save as</td></tr>
 <tr><td><kbd>Ctrl+Shift+Space</kbd></td><td>Insert a non-breaking space</td></tr>
@@ -241,9 +253,9 @@ function rowHtml(r){
     ?`<div class="c side-${side} empty" data-side="${side}"></div>`
     :`<div class="c side-${side}" data-side="${side}" contenteditable="true" spellcheck="false" lang="${esc(side==='s'?S.source_lang:S.target_lang)}">${tokHtml(toks)}</div>`;
   const title=`${r.kind}${r.conf&&r.kind==='auto'?' · confidence '+(+r.conf).toFixed(2):''}${r.sp?' · '+r.sp:''}`;
-  const cms=(r.cm||[]).map(c=>`<div class="cm"><b>Comment</b>${esc(c.text)}${c.who?` <i>${esc(c.who)}</i>`:''}</div>`).join('');
+  const cms=(r.cm||[]).map(c=>`<div class="cm" data-cm="1" title="Click to edit (Ctrl+Shift+N)"><b>Comment</b><span>${esc(c.text)}</span>${c.who?` <i>${esc(c.who)}</i>`:''}</div>`).join('');
   const tip=title+(r.who?'\n'+r.who:'');
-  return `<div class="row k-${r.kind}${sv?' s'+sv:''}" data-i="${r.i}"><div class="n" title="${esc(tip)}">${r.i+1}</div>${cell('s',r.s)}<div class="lk" title="${esc(r.kind)}">${linkHtml(r)}</div>${cell('t',r.t)}<div class="iss">${issHtml(r.f)}${cms}</div></div>`;
+  return `<div class="row k-${r.kind}${sv?' s'+sv:''}" data-i="${r.i}"><div class="n${(r.cm||[]).length?' has-cm':''}" title="${esc(tip)}">${r.i+1}</div>${cell('s',r.s)}<div class="lk" title="${esc(r.kind)}">${linkHtml(r)}</div>${cell('t',r.t)}<div class="iss">${issHtml(r.f)}${cms}</div></div>`;
 }
 function pageRows(){return view.rows.slice(page*PAGE,(page+1)*PAGE)}
 async function loadPage(){
@@ -273,11 +285,11 @@ function stateUi(){
   document.title=(S.modified?'• ':'')+'Alignator – '+S.name;
   const cs=Object.entries(S.codes);
   $('chips').innerHTML=cs.map(([c,n])=>`<button class="chip" data-c="${esc(c)}" aria-pressed="${codes.has(c)}">${esc(c)} ${n}</button>`).join('')
-    +` <span class="count">${Object.entries(S.kinds).map(([k,n])=>esc(k)+' '+n).join(' · ')}</span>`;
+    +` <span class="count">${Object.entries(S.kinds).map(([k,n])=>esc(k)+' '+n).join(' · ')}${S.comments?' · comments '+S.comments:''}</span>`;
 }
 async function refresh(keep){
   if(S.empty){view={rows:[],hits:[]};return}
-  const p=new URLSearchParams({q:$('q').value.trim(),side:$('side').value,sev:$('sev').value,kinds:$('kind').value,codes:[...codes].join(','),ctx:$('ctx').checked?2:0});
+  const p=new URLSearchParams({q:$('q').value.trim(),side:$('side').value,sev:$('sev').value,kinds:$('kind').value,codes:[...codes].join(','),ctx:$('ctx').checked?2:0,cm:$('fcm').checked?1:0});
   if(codes.size&&$('sev').value==='0')p.set('sev','1');
   view=await api('/api/view?'+p);
   $('cnt').textContent=`${view.hits.length} matching`;
@@ -387,6 +399,22 @@ function pvShow(on){
   pvOn=on&&!S.empty;$('pv').classList.toggle('on',pvOn);$('b-pv').setAttribute('aria-pressed',pvOn);
   try{localStorage.setItem('alignator.preview',on?'1':'0')}catch(e){}
   if(pvOn)pvLoad();
+}
+
+// ------------------------------------------------------------ comments
+let cdRow=null;
+async function cdOpen(i){
+  await commitCell();
+  const r=rows.get(i);if(!r)return;
+  cdRow=i;$('cd-h').textContent=`Comment – row ${i+1}`;$('cd-text').value=(r.cm||[]).map(c=>c.text).join('\n');
+  $('cd-del').disabled=!(r.cm||[]).length;$('cdlg').classList.add('on');setTimeout(()=>$('cd-text').focus(),0);
+}
+function cdClose(){$('cdlg').classList.remove('on');focusCell(false)}
+async function cdSave(text){
+  const i=cdRow;$('cdlg').classList.remove('on');
+  const old=((rows.get(i)||{}).cm||[]).map(c=>c.text).join('\n');
+  if(text.trim()===old.trim()){focusCell(false);return}
+  await safe(op('comment',{i,text},{cursor:()=>({i,side:cur.side})}));
 }
 
 // ---------------------------------------------------------------- tags
@@ -538,6 +566,8 @@ async function nextIssue(d){
 
 // ------------------------------------------------------------- events
 $('grid').addEventListener('mousedown',e=>{
+  const cmEl=e.target.closest('[data-cm]');
+  if(cmEl){e.preventDefault();cdOpen(+cmEl.closest('.row').dataset.i);return}
   const go=e.target.closest('[data-go]');
   if(go&&go.dataset.go!==''){e.preventDefault();goRow(+go.dataset.go,go.closest('.row').querySelector('.c.side-s.empty')?'t':'s');return}
   const row=e.target.closest('.row');if(!row)return;
@@ -564,6 +594,11 @@ document.addEventListener('keydown',e=>{
   if($('fdlg').classList.contains('on')){if(e.key==='Escape'){handled();fdClose()}return}
   if(ctrl&&e.shiftKey&&k==='o'){handled();fdOpen('open');return}
   if(ctrl&&e.shiftKey&&k==='p'){handled();if(S.has_preview)pvShow(!pvOn);return}
+  if($('cdlg').classList.contains('on')){
+    if(e.key==='Escape'){handled();cdClose()}
+    else if(ctrl&&e.key==='Enter'){handled();cdSave($('cd-text').value)}
+    return}
+  if(ctrl&&e.shiftKey&&k==='n'){handled();if(!S.empty)cdOpen(cur.i);return}
   if(ctrl&&e.shiftKey&&k==='s'){handled();if(!S.empty)fdOpen('saveas');return}
   if(ctrl&&k==='s'){handled();if(!S.empty)save();return}
   if(S.empty)return;
@@ -617,6 +652,9 @@ $('pv-bar').addEventListener('mousedown',e=>{if(e.target.closest('select,button'
   const mv=ev=>{const h=Math.max(80,Math.min(innerHeight-200,h0+(y0-ev.clientY)));document.body.style.setProperty('--pvh',h+'px')};
   const up=()=>{removeEventListener('mousemove',mv);removeEventListener('mouseup',up);$('pv-frame').style.pointerEvents=''};
   addEventListener('mousemove',mv);addEventListener('mouseup',up)});
+$('cd-ok').onclick=()=>cdSave($('cd-text').value);$('cd-cancel').onclick=cdClose;$('cd-del').onclick=()=>cdSave('');
+$('cdlg').addEventListener('click',e=>{if(e.target===$('cdlg'))cdClose()});
+$('fcm').addEventListener('change',()=>refresh(cur.i));
 $('b-save').onclick=save;$('b-undo').onclick=()=>safe(op('undo',{}));$('b-redo').onclick=()=>safe(op('redo',{}));
 $('b-help').onclick=()=>{$('help').classList.add('on');$('help-close').focus()};$('help-close').onclick=()=>$('help').classList.remove('on');
 $('help').addEventListener('click',e=>{if(e.target===$('help'))$('help').classList.remove('on')});

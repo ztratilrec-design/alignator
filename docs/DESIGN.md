@@ -136,10 +136,11 @@ Learnt from the v2 fixture, which was edited by hand in memoQ 12.0:
 * Escaping: segment text escapes only `& < >`, so quotes stay raw. Inside
   inline tags (`<bpt>&lt;a href=&quot;…`), quotes are escaped. The
   description is written without `xml:space`.
-* Comments: memoQ row comments (the speech-bubble icons in memoQ) are **not
-  included** in .mqxlz exports; none of the eight sample files has any.
-  `<mq:comment>` elements, if a file ever has them, are shown read-only and
-  kept verbatim.
+* Comments: a memoQ row comment is an XLIFF `<note>text</note>` right after
+  `<target>` (one per row). Adding one stamps the unit with user and time.
+  Alignator reads, adds, edits and deletes them (Ctrl+Shift+N) and keeps them
+  through text and structural edits. Where memoQ puts the note in
+  *alignment* files is not verified yet; Alignator uses the same place.
 * Open item: how memoQ stores split and join in this file type.
 
 ### Tag styles when Alignator creates or copies a tag

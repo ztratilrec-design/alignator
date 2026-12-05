@@ -14,7 +14,7 @@ UNIT = ('<trans-unit id="73a295fd-37c1-4f58-a60d-1321d1b3a2ef" mq:firstlabel="4"
         '<bpt id="4" ctype="underlined">{}</bpt><ph id="5">&lt;mq:ch val=&quot;\t&quot; /&gt;</ph>Heading'
         '<ept id="1">{}</ept><ept id="4">{}</ept><ept id="6" rid="1">&lt;/rpr id=&quot;1&quot; transform=&quot;close&quot;&gt;</ept></source>\n'
         '<target>Nadpis</target>\n'
-        '<mq:comments><mq:comment creatorname="AB">Check the term</mq:comment></mq:comments>\n'
+        '<note>Check the term &amp; "style"</note>\n'
         '</trans-unit>')
 
 
@@ -34,7 +34,8 @@ def test_copied_tab_keeps_its_character():
 
 def test_comments_read():
     p = mqxlz.parse_unit(UNIT)
-    assert preview.comments(p) == [{"text": "Check the term", "who": "AB"}]
+    assert p.notes == ['Check the term & "style"']
+    assert preview.comments(p) == [{"text": 'Check the term & "style"', "who": ""}]
 
 
 def test_sanitize():

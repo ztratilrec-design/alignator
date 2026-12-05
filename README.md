@@ -90,6 +90,7 @@ keeps the original as `corpus.mqxlz.bak`.
 | `Ctrl+S`, `Ctrl+Shift+S`, `Ctrl+Shift+O` | Save, Save as, Open (also in the File menu) |
 | `Alt+↑` / `Alt+↓`, `Tab` | Previous / next row, switch source/target |
 | `F8` / `Shift+F8` | Next / previous issue |
+| `Ctrl+Shift+N` | Add / edit the row comment |
 | `Ctrl+Shift+P` | Document preview on/off |
 | `Ctrl+G`, `Ctrl+F`, `F1` | Go to row, filter, all hotkeys |
 
@@ -102,8 +103,8 @@ Two kinds of memoQ `.mqxlz` files are supported:
   confirm the segment (memoQ status). A **live document preview**
   (Ctrl+Shift+P) is built from the preview memoQ stores in the file, like
   memoQ's "Translation preview": it follows the cursor, updates after each
-  edit, and clicking a segment in it jumps to the row. memoQ comments are
-  shown in the issues column (read-only for now) and kept unchanged. Split, join
+  edit, and clicking a segment in it jumps to the row. memoQ row comments
+  are shown in the issues column and can be added, edited and deleted. Split, join
   and links are not available yet, because memoQ's format for them in this
   file type still needs a sample.
 

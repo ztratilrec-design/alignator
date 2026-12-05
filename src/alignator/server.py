@@ -62,23 +62,28 @@ class Session:
         d, ed = self.doc, self.editor
         codes = Counter(f.code for r in self.checker.results for f in r.flags)
         kinds = Counter(link_kind(p) for p in d.pairs)
+        n_comments = sum(1 for p in d.pairs if p.notes)
         return {"name": d.name, "file": str(self.path), "source_lang": d.source_lang,
                 "target_lang": d.target_lang, "description": d.description, "keywords": d.keywords,
                 "finished": d.finished, "total": len(d.pairs), "modified": ed.modified,
                 "undo": ed.undo_stack[-1][0] if ed.undo_stack else None,
                 "redo": ed.redo_stack[-1][0] if ed.redo_stack else None,
                 "codes": dict(codes.most_common()), "kinds": dict(kinds), "user": ed.user,
+                "comments": n_comments,
                 "version": __version__, "flavor": d.container.get("flavor", "alignment"),
                 "has_finished": 'mq:finished="' in d.container.get("prefix", "")[:3000],
                 "has_preview": preview.template(d) is not None}
 
-    def view(self, q: str, side: str, sev: int, codes: set[str], kinds: set[str], ctx: int) -> dict:
+    def view(self, q: str, side: str, sev: int, codes: set[str], kinds: set[str], ctx: int,
+             comments: bool = False) -> dict:
         q = q.lower()
         res = self.checker.results
         pairs = self.doc.pairs
         hits = []
         for i, p in enumerate(pairs):
             if kinds and link_kind(p) not in kinds:
+                continue
+            if comments and not p.notes:
                 continue
             if sev > 0 or codes:
                 fl = [f for f in res[i].flags if (not codes or f.code in codes)]
@@ -90,7 +95,7 @@ class Session:
                 if q not in s and q not in t:
                     continue
             hits.append(i)
-        if ctx and (sev > 0 or codes or q or kinds):
+        if ctx and (sev > 0 or codes or q or kinds or comments):
             keep = set()
             for i in hits:
                 keep.update(range(max(0, i - ctx), min(len(pairs), i + ctx + 1)))
@@ -146,6 +151,8 @@ class Session:
             other = (p.target if side == "s" else p.source).tokens
             style = self.doc.container.get("style", "html")
             return ed.edit(i, side, _from_client(a["tokens"], old, other, style))
+        if name == "comment":
+            return ed.set_comment(int(a["i"]), str(a.get("text", "")))
         if name == "nbsp":
             return ed.nbsp_to_char(a.get("rows"))
         if name == "header":
@@ -334,7 +341,7 @@ def make_handler(app):
                         codes = set(filter(None, qs.get("codes", "").split(",")))
                         kinds = set(filter(None, qs.get("kinds", "").split(",")))
                         return self._json(need().view(qs.get("q", ""), qs.get("side", "b"), int(qs.get("sev", 0)),
-                                                      codes, kinds, int(qs.get("ctx", 0))))
+                                                      codes, kinds, int(qs.get("ctx", 0)), qs.get("cm") == "1"))
             except OpError as e:
                 return self._json({"ok": False, "error": str(e)}, HTTPStatus.BAD_REQUEST)
             self.send_error(HTTPStatus.NOT_FOUND)

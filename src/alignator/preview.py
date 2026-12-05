@@ -169,12 +169,5 @@ def render(doc: BiDoc, side: str = "t") -> str | None:
 
 
 def comments(p) -> list[dict]:
-    """memoQ comments stored in the unit (shown read-only, kept unchanged)."""
-    out = []
-    for e in ["\n".join(getattr(p, "extra", None) or [])]:
-        for m in re.finditer(r"<mq:comment\b([^>]*?)(?:/>|>(.*?)</mq:comment>)", e, re.S):
-            attrs = dict(re.findall(r'([\w:.-]+)="([^"]*)"', m.group(1)))
-            text = html.unescape(re.sub(r"<[^>]+>", "", m.group(2) or ""))
-            who = next((attrs[k] for k in attrs if "creator" in k.lower() or "user" in k.lower()), "")
-            out.append({"text": text, "who": html.unescape(who)})
-    return out
+    """Row comments (XLIFF <note>, as memoQ exports them)."""
+    return [{"text": n, "who": ""} for n in getattr(p, "notes", None) or []]

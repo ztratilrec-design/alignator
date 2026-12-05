@@ -311,8 +311,10 @@ def _make_pair(ln: Link, user: str) -> Pair:
     attrs = _touched(base, user, type="Confirmed" if ln.confirm else base.get("mq:type", "Auto"))
     if not (u is not None and u.source.present and u.target.present) or getattr(ln, "manual", False):
         attrs["mq:confidence"] = "0"   # a link made by a person (as memoQ writes it)
+    keep = u if (u is not None and u.source.present and u.target.present) else None
     return Pair(id=base.get("id", ""), source=s.side, target=t.side, attrs=_ordered(attrs),
-                raw=u.raw if u is not None else "", dirty=True)
+                raw=u.raw if u is not None else "", dirty=True,
+                extra=list(keep.extra) if keep else [], notes=list(keep.notes) if keep else [])
 
 
 def _make_single(it: Item, user: str) -> Pair:
@@ -338,7 +340,9 @@ def _make_single(it: Item, user: str) -> Pair:
     if u is not None and u.source.present and u.target.present:
         attrs["mq:confidence"] = "0"
     src, tgt = (it.side, Side()) if it.which == "s" else (Side(), it.side)
-    return Pair(id="", source=src, target=tgt, attrs=attrs, dirty=True)
+    # a comment stays with the segment it came from (the source side of a former pair)
+    carry = u is not None and (it.which == "s" or not u.source.present) and u.notes
+    return Pair(id="", source=src, target=tgt, attrs=attrs, dirty=True, notes=list(u.notes) if carry else [])
 
 
 # ---------------------------------------------------------------- editor
@@ -373,7 +377,7 @@ class Editor:
             return None
         attrs = _touched(p.attrs, self.user)
         attrs["mq:status"] = status
-        return Change(k, [p], [Pair(p.id, p.source, p.target, attrs, p.raw, True, list(p.extra))])
+        return Change(k, [p], [p.copy(attrs=attrs)])
 
     # ----------------------------------------------------------- plumbing
     def _apply(self, changes: list[Change]) -> None:
@@ -559,8 +563,7 @@ class Editor:
         changes = []
         for k, p in enumerate(self.doc.pairs):
             if link_kind(p) == "auto":
-                np = Pair(p.id, p.source, p.target, _touched(p.attrs, self.user, type="Confirmed"), p.raw, True,
-                          list(p.extra))
+                np = p.copy(attrs=_touched(p.attrs, self.user, type="Confirmed"))
                 changes.append(Change(k, [p], [np]))
         return self._commit("confirm all", changes)
 
@@ -574,9 +577,19 @@ class Editor:
         if tokens == side.tokens:
             raise OpError("Nothing to change.")
         ns = Side(tokens=tokens, meta=side.meta, raw_meta=side.raw_meta, changed=side.changed)
-        np = Pair(p.id, ns if which == "s" else p.source, ns if which == "t" else p.target,
-                  _touched(p.attrs, self.user), p.raw, True, list(p.extra))
+        np = p.copy(source=ns if which == "s" else p.source, target=ns if which == "t" else p.target,
+                    attrs=_touched(p.attrs, self.user))
         return self._commit("edit", [Change(i, [p], [np])])
+
+    def set_comment(self, i: int, text: str) -> dict:
+        """Add, change or (empty text) delete the comment of a row. memoQ keeps
+        one comment per row and stamps the row with user and time."""
+        p = self.doc.pairs[i]
+        text = text.strip("\r\n")
+        notes = [text] if text.strip() else []
+        if notes == p.notes:
+            raise OpError("Nothing to change.")
+        return self._commit("comment", [Change(i, [p], [p.copy(notes=notes, attrs=_touched(p.attrs, self.user))])])
 
     def nbsp_to_char(self, rows: list[int] | None = None) -> dict:
         """Batch rule: memoQ nbsp *tags* (from HTML &nbsp;) -> the memoQ nbsp
@@ -594,7 +607,7 @@ class Editor:
                     side = Side(tokens=toks, meta=side.meta, raw_meta=side.raw_meta)
                 sides.append(side)
             if hit:
-                np = Pair(p.id, sides[0], sides[1], _touched(p.attrs, self.user), p.raw, True, list(p.extra))
+                np = p.copy(source=sides[0], target=sides[1], attrs=_touched(p.attrs, self.user))
                 changes.append(Change(k, [p], [np]))
         if not changes:
             raise OpError("No nbsp tags found.")

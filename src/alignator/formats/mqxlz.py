@@ -263,6 +263,7 @@ def serialize_meta(side: Side, which: str, nl: str) -> str:
 
 
 _TAIL_RE = re.compile(r"</target>|<target\s*/>")
+_NOTE_RE = re.compile(r"<note\b[^>]*>(.*?)</note>|<note\b[^>]*/>", re.S)
 _META_BLOCK_RE = re.compile(r"<mq:(?:source|target)meta\b.*?</mq:(?:source|target)meta>", re.S)
 
 
@@ -280,6 +281,9 @@ def parse_unit(unit: str) -> Pair:
     m = _TAIL_RE.search(unit)
     if m:
         tail = _META_BLOCK_RE.sub("", unit[m.end():unit.rindex("</trans-unit>")])
+        # comments: XLIFF <note> (memoQ row comments), may span lines
+        p.notes = [unescape(n) for n in _NOTE_RE.findall(tail)]
+        tail = _NOTE_RE.sub("", tail)
         p.extra = [x for x in re.split(r"\r?\n", tail) if x.strip()]
     return p
 
@@ -292,6 +296,8 @@ def serialize_unit(p: Pair, nl: str, uid: str | None = None, style: str = "html"
     parts = [f"<trans-unit {head}>",
              f"<source>{serialize_inline(p.source.tokens, style)}</source>",
              f"<target>{serialize_inline(p.target.tokens, style)}</target>"]
+    # memoQ writes the comment right after <target> (seen in bilingual documents)
+    parts.extend(f"<note>{escape_text(n)}</note>" for n in getattr(p, "notes", None) or [])
     for side, which in ((p.source, "source"), (p.target, "target")):
         if not side.present or not (side.raw_meta or side.meta.get("id")):
             continue   # bilingual documents have no per-side metadata
