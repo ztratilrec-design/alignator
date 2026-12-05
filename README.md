@@ -104,13 +104,9 @@ Two kinds of memoQ `.mqxlz` files are supported:
   imported bilingual CSV/TMX/Excel files, with `skeleton.xml`):
   text and tag editing, Ctrl+B/I/U written as memoQ formatting (`ctype`),
   `{1}` placeholders and Word tags (`rpr`, `bmk`, `tab`), and Ctrl+L to
-  confirm the segment (memoQ status). A **live document preview**
-  (Ctrl+Shift+P) is built from the preview memoQ stores in the file, like
-  memoQ's "Translation preview": it follows the cursor, updates after each
-  edit, and clicking a segment in it jumps to the row. memoQ row comments
-  are shown in the issues column and can be added, edited and deleted. Split, join
-  and links are not available yet, because memoQ's format for them in this
-  file type still needs a sample.
+  confirm the segment (memoQ status). Ctrl+J joins a row with the next one, as
+  memoQ does. Split and links are not available, because memoQ doesn't offer
+  them in this file type either.
 
 Formatting from Word and similar files (bold, italic, underline) is shown as
 formatted text, as in memoQ. The **formatting tags** checkbox also shows it

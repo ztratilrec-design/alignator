@@ -141,7 +141,12 @@ Learnt from the v2 fixture, which was edited by hand in memoQ 12.0:
   Alignator reads, adds, edits and deletes them (Ctrl+Shift+N) and keeps them
   through text and structural edits. Where memoQ puts the note in
   *alignment* files is not verified yet; Alignator uses the same place.
-* Open item: how memoQ stores split and join in this file type.
+* Join (seen in a memoQ sample): the two units become one unit with a new
+  GUID. Source and target are each joined with the whitespace stored between
+  the units (first unit's endingws + second unit's startingws). The labels
+  run from the first unit's firstlabel to the second's lastlabel, and the
+  unit is stamped with user and time. skeleton.xml is not changed. Split is
+  not offered by memoQ in this file type.
 
 ### Tag styles when Alignator creates or copies a tag
 

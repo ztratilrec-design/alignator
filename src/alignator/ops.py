@@ -367,9 +367,8 @@ class Editor:
 
     def _structural(self, what: str) -> None:
         if self.flavor == "bilingual":
-            raise OpError(f"{what} is not available yet for memoQ bilingual documents: memoQ's way of "
-                          "storing it there is not known yet. Edit the text instead (cut and paste "
-                          "between rows), or send a sample exported from memoQ.")
+            raise OpError(f"{what} is not available for memoQ bilingual documents (memoQ does not offer "
+                          "it there either). Join (Ctrl+J) and text edits are available.")
 
     def _set_status(self, k: int, status: str) -> Change | None:
         p = self.doc.pairs[k]
@@ -469,7 +468,8 @@ class Editor:
 
     def join(self, i: int, which: str) -> dict:
         """Ctrl+J: join a segment with the next segment on the same side."""
-        self._structural("Join")
+        if self.flavor == "bilingual":
+            return self._join_bilingual(i)
         side_of = (lambda p: p.source) if which == "s" else (lambda p: p.target)
         j = next((k for k in range(i + 1, len(self.doc.pairs)) if side_of(self.doc.pairs[k]).present), None)
         if j is None:
@@ -507,6 +507,48 @@ class Editor:
             else:
                 seq.remove(b)
         return self._windowed("join", min(i, j), max(i, j) + 1, fn)
+
+    def _join_bilingual(self, i: int) -> dict:
+        """Join row i with row i+1 in a memoQ bilingual document, as memoQ does:
+        one unit with a new id; source and target each joined with the
+        whitespace stored between the two units; labels first..last; the
+        outer whitespace and comments of both units are kept."""
+        if i + 1 >= len(self.doc.pairs):
+            raise OpError("There is no next row to join with.")
+        a, b = self.doc.pairs[i], self.doc.pairs[i + 1]
+        ws_re = re.compile(r"<mq:(startingws|endingws)\b[^>]*?(?:/>|>(.*?)</mq:\1>)", re.S)
+
+        def ws(p, which):
+            for e in p.extra:
+                m = ws_re.search(e)
+                if m and m.group(1) == which:
+                    return e, re.sub(r"<[^>]+>", "", m.group(2) or "").replace("&amp;", "&")
+            return None, ""
+
+        a_end_raw, a_end = ws(a, "endingws")
+        b_start_raw, b_start = ws(b, "startingws")
+        gap = a_end + b_start
+
+        def joined(x, y):
+            return _normalize(list(x.tokens) + [gap] + _offset_tags(y.tokens, _max_attr(x.tokens, "id"),
+                                                                     _max_attr(x.tokens, "rid")))
+
+        src = Side(tokens=joined(a.source, b.source), meta=dict(a.source.meta), changed=True)
+        tgt = Side(tokens=joined(a.target, b.target), meta=dict(a.target.meta), changed=True)
+        a_start_raw, _ = ws(a, "startingws")
+        b_end_raw, _ = ws(b, "endingws")
+        others = [e for e in a.extra + b.extra if not ws_re.search(e)]
+        extra = [e for e in (a_start_raw, b_end_raw) if e] + others
+        attrs = dict(a.attrs)
+        attrs["id"] = _new_id()
+        if "mq:lastlabel" in b.attrs:
+            attrs["mq:lastlabel"] = b.attrs["mq:lastlabel"]
+        if a.attrs.get("mq:status") != b.attrs.get("mq:status"):
+            attrs["mq:status"] = "NotConfirmed"
+        attrs = _touched(attrs, self.user)
+        notes = ["\n".join(a.notes + b.notes)] if (a.notes or b.notes) else []
+        new = Pair(id=attrs["id"], source=src, target=tgt, attrs=attrs, dirty=True, extra=extra, notes=notes)
+        return self._commit("join", [Change(i, [a, b], [new])])
 
     def link(self, i_s: int, i_t: int, kind: str = "pair") -> dict:
         """Ctrl+L (synchro link / confirm) and Ctrl+O (cross link)."""
