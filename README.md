@@ -95,8 +95,8 @@ keeps the original as `corpus.mqxlz.bak`.
 | `F8` / `Shift+F8` | Next / previous issue |
 | `Ctrl+Shift+N` | Add / edit the row comment |
 | `Ctrl+Shift+P` | Document preview on/off |
-| `Ctrl+F` | Filter for the selected text right away (no selection: go to the filter field) |
-| `Ctrl+Shift+F`, `Ctrl+G`, `F1` | Filter field, go to row, all hotkeys |
+| `Ctrl+Shift+F` | With text selected: filter for it right away; without a selection: go to the filter field |
+| `Ctrl+G`, `F1` | Go to row, all hotkeys |
 
 Two kinds of memoQ `.mqxlz` files are supported:
 

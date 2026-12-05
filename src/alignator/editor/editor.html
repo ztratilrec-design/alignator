@@ -207,8 +207,7 @@ kbd{font:11px/1 ui-monospace,Consolas,monospace;border:1px solid var(--line);bor
 <tr><td><kbd>F8</kbd> / <kbd>Shift+F8</kbd></td><td>Next / previous row with an issue</td></tr>
 <tr><td><kbd>PgUp</kbd> <kbd>PgDn</kbd> with <kbd>Alt</kbd></td><td>Previous / next page</td></tr>
 <tr><td><kbd>Ctrl+G</kbd></td><td>Go to row</td></tr>
-<tr><td><kbd>Ctrl+Shift+F</kbd></td><td>Go to the filter field</td></tr>
-<tr><td><kbd>Ctrl+F</kbd></td><td>Filter for the selected text right away (no selection: go to the filter field)</td></tr>
+<tr><td><kbd>Ctrl+Shift+F</kbd></td><td>With text selected: filter for it right away. Without a selection: go to the filter field</td></tr>
 <tr><td><kbd>F1</kbd></td><td>This help</td></tr>
 </table>
 <div class="legend"><span><span class="sw" style="border-top:2px solid var(--auto)"></span>auto link</span><span><span class="sw" style="border-top:3px solid var(--conf)"></span>confirmed (synchro) link</span><span><b style="color:var(--cross)">↗ n</b> cross link to row n</span><span><b style="color:var(--ins)">ins</b> insertion</span><span>hatched cell: no segment (unlinked)</span></div>
@@ -695,11 +694,11 @@ document.addEventListener('keydown',e=>{
   if(ctrl&&e.shiftKey&&k==='s'){handled();if(!S.empty)fdOpen('saveas');return}
   if(ctrl&&k==='s'){handled();if(!S.empty)save();return}
   if(S.empty)return;
-  if(ctrl&&k==='f'){handled();
+  if(ctrl&&e.shiftKey&&k==='f'){handled();
     const sel=getSelection(),inGrid=sel.rangeCount&&!sel.isCollapsed&&$('grid').contains(sel.getRangeAt(0).commonAncestorContainer);
     const txt=inGrid?domTokens(sel.getRangeAt(0).cloneContents()).filter(t=>typeof t==='string').join('').replace(/\s+/g,' ').trim():'';
-    if(e.shiftKey||!txt){$('q').focus();$('q').select();return}
-    commitCell().then(()=>{$('q').value=txt;refresh(cur.i);say(`Filtering for “${txt}” – clear the filter field (Ctrl+Shift+F, Esc) to show all rows.`)});
+    if(!txt){$('q').focus();$('q').select();return}
+    commitCell().then(()=>{$('q').value=txt;refresh(cur.i);say(`Filtering for “${txt}” – clear the filter field to show all rows.`)});
     return}
   if(ctrl&&k==='g'){handled();$('goto').focus();$('goto').select();return}
   if(inField)return;
