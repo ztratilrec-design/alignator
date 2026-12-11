@@ -70,6 +70,20 @@ formats/  readers + writers  ──►  model.BiDoc  ◄──  every module wor
    regions are kept as anchors, and only the gaps between anchors are
    re-aligned. Gaps that stay uncertain go to the LLM.
 
+### Previews for aligned output (planned with the re-aligner)
+
+* In the editor: the aligner knows where every segment sits in the source
+  documents, so it can show both documents with the current segment
+  highlighted and clickable. HTML directly, Word via HTML conversion, PDF
+  as page images with the segment marked.
+* In the .mqxlz for memoQ: memoQ keeps a preview only in bilingual documents
+  (`skeleton.xml` = `<mq:externalparts><mq:preview>` with base64 ZIP: doc.html
+  layout with `LABn` placeholders per paragraph label, prevDoc.html with
+  `data-sIdx` segments, SegPartPreviewLocationContainer.xml). Alignator can
+  generate this when saving aligned output as a bilingual document; to be
+  confirmed with a memoQ import. Alignment pairs exported by memoQ have no
+  skeleton.xml; whether memoQ would use one is untested.
+
 ## Phases
 
 | Phase | Content | Status |
