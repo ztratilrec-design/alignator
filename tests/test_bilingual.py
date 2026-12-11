@@ -124,3 +124,23 @@ def test_join_matches_memoq_sample():
     strip = lambda u: _re.sub(r'id="[0-9a-f-]{36}"|mq:modifyingusername="[^"]*"|mq:lastmodificationtime="[^"]*"', "", u)
     assert strip(mqxlz.serialize_unit(d.pairs[k], "\r\n", d.pairs[k].id, "ctype")) == strip(v3.pairs[k].raw)
     assert len(d.pairs) == len(v3.pairs)
+
+
+def test_untranslated_rows():
+    """Bilingual rows with an empty target: kind 'untranslated', no alignment flags,
+    editable, and written back as memoQ writes them (<target />)."""
+    from alignator.check import check
+    from alignator.model import BiDoc, link_kind
+    u = ('<trans-unit id="2d758c38-87f6-46d1-9ed9-3df9d8bc51b2" mq:modifyingusername="X201" '
+         'mq:lastmodificationtime="2026-12-11T21:37:50.3712732Z" mq:firstlabel="2" mq:lastlabel="2" mq:status="NotConfirmed">\n'
+         '<source>Public commitment on European Statistics by the ESCB</source>\n<target />\n</trans-unit>')
+    xml = ('<?xml version="1.0" encoding="UTF-8"?>\n<xliff><file original="x" datatype="x-mmq-BiLingRefDoc" '
+           'source-language="en" target-language="cs"><header></header><body>\n' + u + '\n</body></file></xliff>')
+    d = mqxlz.loads(xml)
+    p = d.pairs[0]
+    assert link_kind(p) == "untranslated" and not any(r.flags for r in check(d))
+    for q in d.pairs:
+        q.dirty = True
+    assert mqxlz.dumps(d) == xml
+    Editor(d, user="t").edit(0, "t", ["Veřejný závazek ESCB"])
+    assert "<target>Veřejný závazek ESCB</target>" in mqxlz.dumps(d) and link_kind(d.pairs[0]) == "auto"

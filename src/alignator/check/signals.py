@@ -227,6 +227,8 @@ class Checker:
         kind = link_kind(p)
         if kind in ("insertion", "cross"):
             return r   # decided by a person
+        if kind == "untranslated":
+            return r   # not translated yet: nothing to align
         confirmed = p.attrs.get("mq:type") == "Confirmed"   # alignment confirmed by a person
 
         if not p.source.present and p.target.present:

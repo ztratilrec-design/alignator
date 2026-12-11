@@ -93,7 +93,7 @@ class Pair:
         return dataclasses.replace(self, **changes)
 
 
-LINK_KINDS = ("auto", "confirmed", "unlinked", "cross", "insertion")
+LINK_KINDS = ("auto", "confirmed", "unlinked", "cross", "insertion", "untranslated")
 
 
 def link_kind(p: "Pair") -> str:
@@ -104,10 +104,13 @@ def link_kind(p: "Pair") -> str:
     unlinked   -- one side only, no link
     cross      -- one side only, cross-linked to a segment in another unit
     insertion  -- one side only, explicitly marked as having no equivalent
+    untranslated -- bilingual document row (has a memoQ status) whose target is still empty
     """
     if p.source.present and p.target.present:
         confirmed = p.attrs.get("mq:type") == "Confirmed" or p.attrs.get("mq:status") == "Confirmed"
         return "confirmed" if confirmed else "auto"
+    if "mq:status" in p.attrs and p.source.present and not p.target.present:
+        return "untranslated"
     cp = p.attrs.get("mq:crosspair")
     if cp:
         own = (p.source if p.source.present else p.target).meta.get("id")

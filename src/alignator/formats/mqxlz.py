@@ -288,14 +288,16 @@ def parse_unit(unit: str) -> Pair:
     return p
 
 
-def serialize_unit(p: Pair, nl: str, uid: str | None = None, style: str = "html") -> str:
+def serialize_unit(p: Pair, nl: str, uid: str | None = None, style: str = "html", empty_short: bool = False) -> str:
     attrs = dict(p.attrs)
     attrs["id"] = uid or p.id
     attrs = {"id": attrs.pop("id"), **attrs}
     head = " ".join(f'{k}="{escape_attr(v)}"' for k, v in attrs.items())
-    parts = [f"<trans-unit {head}>",
-             f"<source>{serialize_inline(p.source.tokens, style)}</source>",
-             f"<target>{serialize_inline(p.target.tokens, style)}</target>"]
+    def el(name, side):
+        inner = serialize_inline(side.tokens, style)
+        # memoQ bilingual documents write an empty (untranslated) target as <target />
+        return f"<{name} />" if (not inner and empty_short) else f"<{name}>{inner}</{name}>"
+    parts = [f"<trans-unit {head}>", el("source", p.source), el("target", p.target)]
     # memoQ writes the comment right after <target> (seen in bilingual documents)
     parts.extend(f"<note>{escape_text(n)}</note>" for n in getattr(p, "notes", None) or [])
     for side, which in ((p.source, "source"), (p.target, "target")):
@@ -362,7 +364,8 @@ def loads(xml: str, name: str = "") -> BiDoc:
     else:
         style = "ctype"
     doc.container = {"prefix": prefix, "suffix": suffix, "gap": gaps[0] if gaps else nl, "nl": nl,
-                     "flavor": flavor, "style": style}
+                     "flavor": flavor, "style": style,
+                     "empty_short": bool(re.search(r"<(?:source|target) />", xml[:2000000]))}
     return doc
 
 
@@ -380,7 +383,7 @@ def dumps(doc: BiDoc) -> str:
         if p.raw and not p.dirty:
             parts.append(p.raw if p.id == uid else _HEAD_ID_RE.sub(f'<trans-unit id="{uid}"', p.raw, count=1))
         else:
-            parts.append(serialize_unit(p, nl, uid, style))
+            parts.append(serialize_unit(p, nl, uid, style, c.get("empty_short", False)))
     body = gap.join(parts)
     return prefix + body + c["suffix"]
 

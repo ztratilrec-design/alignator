@@ -118,7 +118,8 @@ class Session:
             out.append({
                 "i": i, "kind": kind,
                 "s": _tokens(p.source) if p.source.present else None,
-                "t": _tokens(p.target) if p.target.present else None,
+                # an untranslated target is an (empty) editable cell, not a missing segment
+                "t": _tokens(p.target) if (p.target.present or kind == "untranslated") else None,
                 "cp": mi.get(cp) if (cp and kind == "cross") else None,
                 "conf": p.attrs.get("mq:confidence"),
                 "sp": p.source.meta.get("structpos") or p.target.meta.get("structpos") or "",

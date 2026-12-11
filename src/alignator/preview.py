@@ -156,7 +156,11 @@ def render(doc: BiDoc, side: str = "t") -> str | None:
         if not lab or not lab.isdigit():
             continue
         s = p.target if side == "t" else p.source
-        body = _segment_html(s.tokens) if s.present else ""
+        if side == "t" and not s.present and p.source.present:
+            # untranslated: show the source text, greyed, as memoQ's translation preview does
+            body = '<span style="color:#888">' + _segment_html(p.source.tokens) + "</span>"
+        else:
+            body = _segment_html(s.tokens) if s.present else ""
         piece = (html.escape(_ws(p, "startingws")) + f'<span data-sidx="{i}">{body or "&#8203;"}</span>'
                  + html.escape(_ws(p, "endingws")))
         by_label.setdefault(int(lab), []).append(piece)

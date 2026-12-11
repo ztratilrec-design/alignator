@@ -106,7 +106,10 @@ Two kinds of memoQ `.mqxlz` files are supported:
   imported bilingual CSV/TMX/Excel files, with `skeleton.xml`):
   text and tag editing, Ctrl+B/I/U written as memoQ formatting (`ctype`),
   `{1}` placeholders and Word tags (`rpr`, `bmk`, `tab`), and Ctrl+L to
-  confirm the segment (memoQ status). Ctrl+J joins a row with the next one, as
+  confirm the segment (memoQ status). Untranslated rows (empty target) are
+  shown as "untranslated" rather than as alignment issues; you can type the
+  translation into the empty cell, and the preview shows their source text
+  in grey, as memoQ does. Ctrl+J joins a row with the next one, as
   memoQ does. Split and links are not available, because memoQ doesn't offer
   them in this file type either.
 

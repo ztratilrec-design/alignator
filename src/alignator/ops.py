@@ -640,7 +640,7 @@ class Editor:
         """Change the text (and inline tags) of a segment."""
         p = self.doc.pairs[i]
         side = p.source if which == "s" else p.target
-        if not side.present:
+        if not side.present and not (which == "t" and link_kind(p) == "untranslated"):
             raise OpError("There is no segment here to edit.")
         tokens = _normalize(tokens)
         if tokens == side.tokens:
