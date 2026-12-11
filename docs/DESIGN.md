@@ -84,6 +84,32 @@ formats/  readers + writers  ──►  model.BiDoc  ◄──  every module wor
   confirmed with a memoQ import. Alignment pairs exported by memoQ have no
   skeleton.xml; whether memoQ would use one is untested.
 
+## Product direction (draft, from user ideas, December 2026)
+
+Few main parts, one interface, one shared document model:
+
+| Part | Does |
+|---|---|
+| **Open / Edit** (the editor, the hub) | Any supported bilingual file; per-format metadata panel; preview where available; swap direction where meaningful |
+| **Align** | Single file pairs or batches (folders, naming rules such as `_EN`/`_CZ`, `.en.`/`.cs.`) with a pairing preview before running; results open in the editor |
+| **Check** | One engine with profiles: *Alignment* (deterministic → semantic → optional AI) and *Translation quality (MQM)*: MQM typology with severities, score per 1,000 words, pass/fail threshold, optional AI pass with token estimate; issues in the editor's issues column + report |
+| **Convert** | File › Save as any format + batch conversion, with options: language codes, metadata mapping, formatting tags keep/convert/strip, swap direction |
+
+Notes:
+
+* Formats to add: memoQ translation bilinguals (memoQ XLIFF `.mqxliff`/
+  `.mqxlz`, richer statuses, match rates, locked segments, comments; needs
+  samples), memoQ two-column bilingual RTF/DOCX table, TMX, CSV/TSV, XLSX;
+  possibly XLIFF 1.2/2.0, `.sdlxliff`. User to give the priority list.
+* Metadata: TMX header attributes and per-unit `prop`s (add new), language
+  codes short/long (`cs` ↔ `cs-CZ`); CSV/XLSX header row; mqxlz keywords,
+  description, finished (done).
+* Swap direction: TMX, CSV/XLSX easy; memoQ alignment pairs feasible (swap
+  sides, metas, links), possibly unnecessary as LiveDocs is bidirectional;
+  memoQ translation bilinguals: not offered (tied to the project direction).
+* MQM: user to provide typology version, severity weights, scoring unit and
+  threshold.
+
 ## Phases
 
 | Phase | Content | Status |
