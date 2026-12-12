@@ -118,6 +118,21 @@ pane below, and a side panel with Assistant / Check / Comment. Align, Convert
 and Terms are task screens: inputs, options, a job/results table, and
 "open in editor" per result.
 
+**Settings** (module rail, bottom):
+
+* **AI models**: cloud providers (API keys stored in the OS credential
+  store, e.g. Windows Credential Manager, never in plain config files or
+  output) and local models (OpenAI-compatible endpoint URL, e.g. Ollama /
+  LM Studio, model name); which model to use per task (assistant, alignment
+  review, MQM, term extraction); "local only" switch; optional spending/
+  token limits and the token estimate shown before every AI run.
+* **Metadata defaults** for output files and edits: User (currently the
+  login name; it is written into memoQ's `mq:modifyingusername`), Client,
+  Project, Domain, Subject, plus custom fields. They are applied per format
+  where it has a place: TMX header/`prop`, memoQ keywords/description,
+  CSV/XLSX columns. They can be overridden per job and edited per file.
+  Possibly several named profiles (e.g. per client).
+
 Additions (December 2026):
 
 * **Five modules**: Edit, Align, Check, Convert, **Term Extractor** (lower
