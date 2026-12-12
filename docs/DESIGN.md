@@ -94,6 +94,7 @@ Few main parts, one interface, one shared document model:
 | **Align** | Single file pairs or batches (folders, naming rules such as `_EN`/`_CZ`, `.en.`/`.cs.`) with a pairing preview before running; results open in the editor |
 | **Check** | One engine with profiles: *Alignment* (deterministic → semantic → optional AI) and *Translation quality (MQM)*: MQM typology with severities, score per 1,000 words, pass/fail threshold, optional AI pass with token estimate; issues in the editor's issues column + report |
 | **Convert** | File › Save as any format + batch conversion, with options: language codes, metadata mapping, formatting tags keep/convert/strip, swap direction |
+| **Term Extractor** | Term candidates from bilingual/aligned material (local statistics + AI review); export CSV/TBX/memoQ termbase; feeds the terminology check |
 
 Notes:
 
@@ -109,6 +110,37 @@ Notes:
   memoQ translation bilinguals: not offered (tied to the project direction).
 * MQM: user to provide typology version, severity weights, scoring unit and
   threshold.
+
+Additions (December 2026):
+
+* **Five modules**: Edit, Align, Check, Convert, **Term Extractor** (lower
+  priority). The **AI assistant** lives inside the editor and is not a
+  separate module.
+* **memoQ two-column bilingual RTF/DOCX: high priority.** Only target cells
+  and comments change, everything else stays byte-identical (as for .mqxlz).
+  Needs samples of each variant (RTF/DOCX, with/without comments and status).
+* **Batch alignment output**: one file per pair, or combined. Combined into
+  TMX/CSV/XLSX, each unit records its origin file (e.g. a TMX `prop`).
+  Combined .mqxlz is possible but loses document boundaries; separate files
+  are recommended for LiveDocs.
+* **Formatting on conversion**: *keep* (in the target format's own tag
+  form), *convert* (e.g. HTML `<b>` → memoQ native bold, bold → markers),
+  *strip* (keep the text, keep spaces that tags stood in for). The same
+  logic serves the editor's batch rules.
+* **AI assistant in the grid**: a natural-language instruction plus a small
+  sample of rows goes to the model. It returns a structured, inspectable edit
+  operation (e.g. *convert tag pair `b` → ctype bold*; *rows fully bold:
+  case → UPPER*), which runs locally on all rows, with a preview (count and
+  before/after) and a single undoable Apply. It is cheap (only the instruction
+  and a sample are sent), works with a local model, and can be saved as a
+  batch-rule preset. Per-segment judgement tasks fall back to processing the
+  rows with the model, with a token estimate first and the results as
+  suggestions to accept or reject.
+* **Term Extractor**: local candidate extraction (recurring n-grams,
+  source/target co-occurrence in aligned rows), then an AI pass for
+  filtering, lemmatising, pairing and short definitions. Output is a
+  reviewable list with contexts, exported as CSV, TBX or a memoQ termbase
+  import. It feeds the terminology check.
 
 ## Phases
 
