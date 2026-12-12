@@ -111,6 +111,13 @@ Notes:
 * MQM: user to provide typology version, severity weights, scoring unit and
   threshold.
 
+UI layout (mockups: `docs/mockups/`): a **module rail** on the left (Edit,
+Align, Check, Convert, Terms, Settings) and **document tabs** at the top of
+Edit (coloured by file kind). Edit has the grid + issues column, the preview
+pane below, and a side panel with Assistant / Check / Comment. Align, Convert
+and Terms are task screens: inputs, options, a job/results table, and
+"open in editor" per result.
+
 Additions (December 2026):
 
 * **Five modules**: Edit, Align, Check, Convert, **Term Extractor** (lower
@@ -119,6 +126,12 @@ Additions (December 2026):
 * **memoQ two-column bilingual RTF/DOCX: high priority.** Only target cells
   and comments change, everything else stays byte-identical (as for .mqxlz).
   Needs samples of each variant (RTF/DOCX, with/without comments and status).
+* **Opening results**: a single alignment or a few open in the editor
+  automatically. Large batches (tens to a few hundred HTML pairs) do not:
+  they run as a job with a results list (per pair: status, row count, issues
+  found), from which individual results can be opened. Configurable threshold.
+* **MQM**: the user has their own ideas for the MQM logic and will provide
+  them later.
 * **Batch alignment output**: one file per pair, or combined. Combined into
   TMX/CSV/XLSX, each unit records its origin file (e.g. a TMX `prop`).
   Combined .mqxlz is possible but loses document boundaries; separate files

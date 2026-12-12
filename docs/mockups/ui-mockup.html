@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Alignator – UI mockup</title>
+<style>
+:root{--bg:#fff;--ink:#16181c;--mut:#6b7280;--line:#e3e5e8;--hd:#f4f5f7;--rail:#1f2937;--railink:#cbd5e1;--acc:#2f7de1;--cur:#d6e8fb;--tag:#8b8bd4;--nb:#d9534f;--ok:#2e9d5b;--warn:#e0a100}
+*{box-sizing:border-box}
+body{margin:0;font:13px/1.45 "Segoe UI","Noto Sans",system-ui,sans-serif;color:var(--ink);background:#e9ebee}
+.win{width:1440px;height:900px;display:grid;grid-template-columns:76px 1fr;grid-template-rows:38px 1fr 26px;background:var(--bg);overflow:hidden}
+.title{grid-column:1/3;display:flex;align-items:center;gap:14px;padding:0 12px;background:#f8f9fa;border-bottom:1px solid var(--line)}
+.title b{font-weight:600}.title .sp{flex:1}.title .mut{color:var(--mut)}
+.menu span{margin-right:14px;color:#374151}
+.rail{background:var(--rail);display:flex;flex-direction:column;align-items:center;padding-top:8px;gap:4px}
+.rail a{width:64px;padding:8px 0 6px;border-radius:8px;color:var(--railink);text-align:center;font-size:11px;text-decoration:none}
+.rail a svg{display:block;margin:0 auto 3px;width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.7}
+.rail a.on{background:#334155;color:#fff;box-shadow:inset 3px 0 var(--acc)}
+.rail .spacer{flex:1}
+.main{display:flex;flex-direction:column;min-width:0;min-height:0}
+.status{grid-column:1/3;display:flex;gap:16px;align-items:center;padding:0 12px;background:#f8f9fa;border-top:1px solid var(--line);font-size:12px;color:var(--mut)}
+kbd{font:11px Consolas,monospace;border:1px solid var(--line);border-bottom-width:2px;border-radius:3px;padding:0 4px;background:#fff}
+/* document tabs */
+.tabs{display:flex;align-items:flex-end;gap:2px;padding:6px 10px 0;background:var(--hd);border-bottom:1px solid var(--line)}
+.tab{padding:6px 12px;border:1px solid var(--line);border-bottom:0;border-radius:6px 6px 0 0;background:#eceef1;color:#374151;white-space:nowrap}
+.tab.on{background:#fff;color:var(--ink);font-weight:600;position:relative;top:1px}
+.tab i{font-style:normal;color:var(--mut);margin-left:8px}
+.tab .k{display:inline-block;font-size:10px;font-weight:600;border-radius:3px;padding:0 4px;margin-right:6px;color:#fff}
+.k.al{background:#2f7de1}.k.bi{background:#7a5ac8}.k.tm{background:#2e9d5b}.k.cs{background:#b47f00}
+.bar{display:flex;gap:8px;align-items:center;padding:7px 12px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.bar input,.bar select,.btn{font:inherit;border:1px solid var(--line);border-radius:4px;padding:4px 8px;background:#fff;color:var(--ink)}
+.btn.p{background:var(--acc);border-color:var(--acc);color:#fff}
+.chip{font-size:12px;border:1px solid var(--line);border-radius:10px;padding:1px 8px;background:#fff}
+.chip.on{background:var(--cur);border-color:var(--acc)}
+.mut{color:var(--mut)}
+.work{flex:1;display:grid;grid-template-columns:1fr 330px;min-height:0}
+.gridwrap{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--line)}
+.colh,.row{display:grid;grid-template-columns:40px 1fr 34px 1fr 190px}
+.colh{background:var(--hd);color:var(--mut);font-size:12px;border-bottom:1px solid var(--line)}
+.colh div{padding:4px 8px}
+.row>div{padding:4px 8px;border-bottom:1px solid var(--line)}
+.row .n{text-align:right;color:var(--mut);background:var(--hd);font-size:12px}
+.row .lk{position:relative;padding:0}
+.row .lk:after{content:"";position:absolute;left:0;right:0;top:50%;border-top:2px solid #6fae3a}
+.row.cf .lk:after{border-top:3px solid var(--acc)}
+.row .iss{font-size:11.5px;background:#fafbfc;color:#374151}
+.iss b{font-weight:600;margin-right:3px}.iss .h{color:var(--nb)}.iss .m{color:#b47f00}
+.row.cur .s,.row.cur .t{background:var(--cur)}
+.row.half .t{background:repeating-linear-gradient(135deg,#f3f4f6 0 6px,transparent 6px 12px)}
+.t3{display:inline-block;font-size:10px;line-height:14px;padding:0 6px;color:#fff;background:var(--tag);border-radius:2px;vertical-align:1px}
+.preview{height:215px;border-top:1px solid var(--line);display:flex;flex-direction:column}
+.preview .ph{display:flex;gap:10px;padding:3px 10px;background:var(--hd);font-size:12px;border-bottom:1px solid var(--line)}
+.preview .pb{padding:10px 18px;font-family:Georgia,serif;font-size:13px;line-height:1.5;overflow:hidden}
+.preview .pb h3{font-family:Arial;font-size:15px;margin:0 0 8px}
+.preview mark{background:#ffe58a}
+/* side panel */
+.side{display:flex;flex-direction:column;min-height:0;background:#fbfbfc}
+.stabs{display:flex;border-bottom:1px solid var(--line)}
+.stabs div{flex:1;text-align:center;padding:7px 0;color:var(--mut);border-bottom:2px solid transparent}
+.stabs div.on{color:var(--ink);font-weight:600;border-color:var(--acc)}
+.sbody{padding:10px 12px;display:flex;flex-direction:column;gap:10px;flex:1;min-height:0}
+.msg{border-radius:8px;padding:8px 10px;font-size:12.5px}
+.msg.u{background:#e8f0fe;align-self:flex-end;max-width:92%}
+.msg.a{background:#fff;border:1px solid var(--line)}
+.op{font:12px Consolas,monospace;background:#f4f5f7;border-radius:4px;padding:6px 8px;margin:6px 0}
+.ba{display:grid;grid-template-columns:1fr 1fr;gap:4px;font-size:11.5px;margin:6px 0}
+.ba div{padding:4px 6px;border-radius:4px;background:#f6f7f9}
+.ba .af{background:#e9f6ee}
+.ask{margin-top:auto;display:flex;gap:6px}
+.ask input{flex:1;font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:6px}
+.score{display:flex;justify-content:space-between;align-items:baseline;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#fff}
+.score b{font-size:20px}
+/* align view */
+.al{flex:1;display:grid;grid-template-columns:1fr 360px;min-height:0}
+.al .left{padding:14px 18px;display:flex;flex-direction:column;gap:12px;min-height:0;border-right:1px solid var(--line)}
+.steps{display:flex;gap:6px;align-items:center;font-size:12.5px}
+.steps span{padding:4px 10px;border-radius:12px;background:#eef0f3;color:var(--mut)}
+.steps span.on{background:var(--acc);color:#fff}.steps span.done{background:#dff1e6;color:#1f6b3d}
+.drop{border:2px dashed #c8ccd3;border-radius:10px;padding:12px;display:flex;gap:10px;align-items:center;color:var(--mut);flex-wrap:wrap}
+.drop .chip{background:#fff;color:var(--ink)}
+table{border-collapse:collapse;width:100%;font-size:12.5px}
+th{text-align:left;font-weight:600;color:var(--mut);font-size:12px;border-bottom:1px solid var(--line);padding:5px 8px;background:var(--hd)}
+td{border-bottom:1px solid var(--line);padding:5px 8px;white-space:nowrap}
+.st{font-size:11.5px;border-radius:10px;padding:1px 8px}
+.st.ok{background:#dff1e6;color:#1f6b3d}.st.run{background:#e8f0fe;color:#1f4f99}.st.q{background:#eef0f3;color:var(--mut)}.st.w{background:#fff1c2;color:#7a5b00}.st.x{background:#fde2e1;color:#a12a26}
+.prog{height:8px;border-radius:4px;background:#eef0f3;overflow:hidden}.prog i{display:block;height:100%;width:38%;background:var(--acc)}
+.opt{display:flex;flex-direction:column;gap:12px;padding:14px 16px;background:#fbfbfc}
+.opt h4{margin:0;font-size:13px}
+.opt label{display:flex;gap:6px;align-items:center}
+.opt .grp{display:flex;flex-direction:column;gap:5px;padding:10px;border:1px solid var(--line);border-radius:8px;background:#fff}
+.note{font-size:11.5px;color:var(--mut)}
+.caption{width:1440px;padding:8px 4px;font:12px system-ui;color:#555}
+</style></head><body>
+
+<!-- ======================= VIEW 1: EDIT ======================= -->
+<div class="win" id="v1">
+ <div class="title"><b>Alignator</b><div class="menu"><span>File</span><span>Edit</span><span>View</span><span>Tools</span><span>Help</span></div><div class="sp"></div><span class="mut">Local model: off · Cloud AI: Claude (on demand)</span></div>
+ <nav class="rail">
+  <a class="on"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16M3 9h18"/></svg>Edit</a>
+  <a><svg viewBox="0 0 24 24"><path d="M4 6h7M4 12h7M4 18h7M13 6h7M13 12h7M13 18h7"/></svg>Align</a>
+  <a><svg viewBox="0 0 24 24"><path d="M5 12l4 4 10-10"/><circle cx="12" cy="12" r="10"/></svg>Check</a>
+  <a><svg viewBox="0 0 24 24"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg>Convert</a>
+  <a><svg viewBox="0 0 24 24"><path d="M4 5h16M4 10h10M4 15h16M4 20h8"/></svg>Terms</a>
+  <div class="spacer"></div>
+  <a><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg>Settings</a>
+ </nav>
+ <div class="main">
+  <div class="tabs">
+   <div class="tab on"><span class="k al">ALIGN</span>ECB GC decisions 2021 (en–cs).mqxlz<i>×</i></div>
+   <div class="tab"><span class="k bi">BILING</span>Annual report 2023.docx (cs–en)<i>×</i></div>
+   <div class="tab"><span class="k tm">TMX</span>Finance_TM_2025.tmx<i>×</i></div>
+   <div class="tab"><span class="k cs">CSV</span>Glossary_footnotes.csv<i>×</i></div>
+  </div>
+  <div class="bar">
+   <span class="mut">en → cs · 837 rows</span>
+   <button class="btn p">Save</button><button class="btn">Undo</button>
+   <button class="btn">Metadata…</button><button class="btn">⇄ Swap</button>
+   <input placeholder="Filter text (Ctrl+Shift+F)" style="width:200px">
+   <select><option>rows with issues</option></select><select><option>any link</option></select>
+   <span class="chip on">SHIFT 3</span><span class="chip">NUMBERS 4</span><span class="chip">LENGTH 7</span><span class="chip">EMPTY 1</span>
+   <span class="mut" style="margin-left:auto">Check profile: <b>Alignment</b> ▾</span>
+  </div>
+  <div class="work">
+   <div class="gridwrap">
+    <div class="colh"><div>#</div><div>Source (en)</div><div></div><div>Target (cs)</div><div>Issues</div></div>
+    <div class="row"><div class="n">708</div><div class="s">The report provides information on TARGET2 traffic and performance and the main developments that took place in 2020.</div><div class="lk"></div><div class="t">Zpráva uvádí informace o platbách v systému TARGET2 a jeho výkonu i hlavních změnách, k nimž došlo v roce 2020.</div><div class="iss"></div></div>
+    <div class="row cur cf"><div class="n">709</div><div class="s">It also includes seven boxes on topics of particular relevance in 2020, namely the evolution of TARGET2 traffic and the impact of the coronavirus (COVID-19) …</div><div class="lk"></div><div class="t">Rovněž obsahuje sedm boxů zabývajících se tématy, která měla v roce 2020 zvláštní význam. Jmenovitě se jedná o vývoj provozu systému TARGET2 …</div><div class="iss"><b class="m">FIXED</b>joined (Ctrl+J), linked</div></div>
+    <div class="row"><div class="n">710</div><div class="s"><span class="t3">em</span> Developments in cross-currency settlement in TIPS <span class="t3">em</span></div><div class="lk"></div><div class="t"><span class="t3">em</span> Vývoj v oblasti meziměnového zúčtování v TIPS <span class="t3">em</span></div><div class="iss"></div></div>
+    <div class="row"><div class="n">738</div><div class="s">On 17 June 2021 the Governing Council approved the launch of a public consultation on infringement procedures …</div><div class="lk"></div><div class="t">Rada guvernérů schválila 17. června 2021 zahájení veřejné konzultace o řízení o sankcích … Účelem přezkumu je zjednodušit řízení …</div><div class="iss"><b class="h">SHIFT</b>length imbalance with 739: text on the wrong side of the boundary</div></div>
+    <div class="row"><div class="n">739</div><div class="s">The aim of the review is to streamline the infringement procedures … The related documentation is available on the ECB’s website.</div><div class="lk"></div><div class="t">Související podklady jsou dostupné na internetových stránkách ECB.</div><div class="iss"><b class="h">SHIFT</b>see 738 · <b class="m">LENGTH</b> z = −5.5</div></div>
+    <div class="preview">
+     <div class="ph"><b>Preview</b><span>target ▾</span><span class="mut">click a segment to jump to its row</span></div>
+     <div class="pb"><h3>Decisions taken by the Governing Council of the ECB</h3>Zpráva uvádí informace o platbách v systému TARGET2 a jeho výkonu i hlavních změnách, k nimž došlo v roce 2020. <mark>Rovněž obsahuje sedm boxů zabývajících se tématy, která měla v roce 2020 zvláštní význam. Jmenovitě se jedná o vývoj provozu systému TARGET2 …</mark></div>
+    </div>
+   </div>
+   <aside class="side">
+    <div class="stabs"><div class="on">Assistant</div><div>Check</div><div>Comment</div></div>
+    <div class="sbody">
+     <div class="msg u">Make every bold heading all upper case</div>
+     <div class="msg a">I'll apply this operation to the target column:
+      <div class="op">rows where the whole target is bold<br>→ change case: UPPERCASE</div>
+      <b>23 rows</b> affected. Examples:
+      <div class="ba"><div>Strategie</div><div class="af">STRATEGIE</div><div>Statistika</div><div class="af">STATISTIKA</div></div>
+      <button class="btn p">Apply (undoable)</button> <button class="btn">Save as rule</button> <button class="btn">Cancel</button>
+      <div class="note" style="margin-top:6px">Sent to the AI: your instruction + 12 sample rows (≈ 900 tokens). The operation runs locally on all rows.</div>
+     </div>
+     <div class="score"><span>Alignment check</span><span><b>14</b> rows flagged · 2 fixed</span></div>
+     <div class="ask"><input placeholder="Ask the assistant… e.g. “replace <b> tags with memoQ bold”"><button class="btn p">Send</button></div>
+    </div>
+   </aside>
+  </div>
+ </div>
+ <div class="status"><span>Row 709 · source + target cursors</span><span><kbd>Ctrl+J</kbd> join <kbd>Ctrl+L</kbd> link <kbd>Ctrl+T</kbd> split <kbd>F1</kbd> keys</span><span style="margin-left:auto">Saved 2 min ago</span></div>
+</div>
+<div class="caption">Mockup 1: Edit (the hub). Module rail on the left, open files as tabs (colour = file kind), the grid with issues, preview underneath, side panel with Assistant / Check / Comment.</div>
+
+<!-- ======================= VIEW 2: ALIGN ======================= -->
+<div class="win" id="v2">
+ <div class="title"><b>Alignator</b><div class="menu"><span>File</span><span>Edit</span><span>View</span><span>Tools</span><span>Help</span></div><div class="sp"></div><span class="mut">Batch job running · 47 / 124 pairs</span></div>
+ <nav class="rail">
+  <a><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16M3 9h18"/></svg>Edit</a>
+  <a class="on"><svg viewBox="0 0 24 24"><path d="M4 6h7M4 12h7M4 18h7M13 6h7M13 12h7M13 18h7"/></svg>Align</a>
+  <a><svg viewBox="0 0 24 24"><path d="M5 12l4 4 10-10"/><circle cx="12" cy="12" r="10"/></svg>Check</a>
+  <a><svg viewBox="0 0 24 24"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg>Convert</a>
+  <a><svg viewBox="0 0 24 24"><path d="M4 5h16M4 10h10M4 15h16M4 20h8"/></svg>Terms</a>
+  <div class="spacer"></div>
+  <a><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg>Settings</a>
+ </nav>
+ <div class="main">
+  <div class="al">
+   <div class="left">
+    <div class="steps"><span class="done">1 Sources ✓</span>›<span class="done">2 Pairing ✓</span>›<span class="on">3 Run</span>›<span>4 Results</span></div>
+    <div class="drop">Sources: <span class="chip">📁 D:\ECB\2025\en  (124 .html)</span><span class="chip">📁 D:\ECB\2025\cs  (124 .html)</span><span>Pairing rule: <b>same name, language part</b> <code>*.en.html ↔ *.cs.html</code></span><button class="btn">Add files…</button><button class="btn">Add folder…</button></div>
+    <div class="prog"><i></i></div>
+    <table>
+     <tr><th>#</th><th>Source (en)</th><th>Target (cs)</th><th>Rows</th><th>Issues</th><th>Status</th><th></th></tr>
+     <tr><td>1</td><td>ecb.pr250110.en.html</td><td>ecb.pr250110.cs.html</td><td>212</td><td>0</td><td><span class="st ok">aligned</span></td><td>Open</td></tr>
+     <tr><td>2</td><td>ecb.pr250117.en.html</td><td>ecb.pr250117.cs.html</td><td>188</td><td>3</td><td><span class="st w">check advised</span></td><td>Open</td></tr>
+     <tr><td>3</td><td>ecb.pr250124~a2f.en.html</td><td>ecb.pr250124~a2f.cs.html</td><td>301</td><td>1</td><td><span class="st ok">aligned</span></td><td>Open</td></tr>
+     <tr><td>4</td><td>ecb.sp250130.en.html</td><td><i class="mut">no match found</i></td><td>–</td><td>–</td><td><span class="st x">unpaired</span></td><td>Pair…</td></tr>
+     <tr><td>…</td><td class="mut">…</td><td class="mut">…</td><td></td><td></td><td></td><td></td></tr>
+     <tr><td>47</td><td>ecb.pr250611.en.html</td><td>ecb.pr250611.cs.html</td><td>…</td><td>…</td><td><span class="st run">aligning…</span></td><td></td></tr>
+     <tr><td>48</td><td>ecb.pr250612.en.html</td><td>ecb.pr250612.cs.html</td><td></td><td></td><td><span class="st q">queued</span></td><td></td></tr>
+    </table>
+    <div class="note">With 124 pairs, results are <b>not</b> opened automatically (threshold: 5). Open any row from the list, or filter for “check advised”.</div>
+   </div>
+   <aside class="opt">
+    <h4>Options</h4>
+    <div class="grp"><b>Languages</b><label>Source <select><option>en</option></select> Target <select><option>cs</option></select></label></div>
+    <div class="grp"><b>Output</b>
+     <label><input type="radio" checked> One file per pair</label>
+     <label><input type="radio"> Combine into one file</label>
+     <label>Format <select><option>memoQ corpus (.mqxlz)</option><option>TMX</option><option>CSV / XLSX</option></select></label>
+     <label><input type="checkbox" checked> Include document preview</label></div>
+    <div class="grp"><b>Formatting</b>
+     <label><input type="radio" checked> Keep tags</label><label><input type="radio"> Convert (e.g. &lt;b&gt; → memoQ bold)</label><label><input type="radio"> Strip</label></div>
+    <div class="grp"><b>Checking</b>
+     <label><input type="checkbox" checked> Alignment check (local, free)</label>
+     <label><input type="checkbox"> AI review of flagged rows <span class="mut">≈ 41 k tokens</span></label></div>
+    <div class="grp"><b>After the run</b><label>Open in editor when ≤ <input value="5" style="width:40px"> pairs</label></div>
+    <div style="display:flex;gap:8px"><button class="btn">Pause</button><button class="btn">Cancel</button></div>
+   </aside>
+  </div>
+ </div>
+ <div class="status"><span>Align · batch job 47 / 124 · 2 unpaired · 6 with issues</span><span style="margin-left:auto">Estimated time left ≈ 3 min</span></div>
+</div>
+<div class="caption">Mockup 2: Align (batch). Sources from folders or files, a pairing rule, a results table instead of opening every file, output and checking options on the right.</div>
+</body></html>
