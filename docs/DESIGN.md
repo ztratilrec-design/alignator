@@ -126,6 +126,25 @@ and Terms are task screens: inputs, options, a job/results table, and
   LM Studio, model name); which model to use per task (assistant, alignment
   review, MQM, term extraction); "local only" switch; optional spending/
   token limits and the token estimate shown before every AI run.
+* **Model list and prices, kept up to date** (the model landscape changes
+  often):
+  * *Availability*: each configured provider's models API, with the user's
+    key (authoritative; also shows what the account can use). Anthropic
+    `GET /v1/models` returns id, display name, date, context
+    (`max_input_tokens`), output cap and capabilities, **but no prices**.
+    OpenAI, Google (Gemini) and DeepSeek model lists also carry no prices
+    (to re-check at implementation).
+  * *Prices*: a maintained machine-readable catalog, e.g. LiteLLM's
+    `model_prices_and_context_window.json` (open source, provider list
+    prices incl. cache/batch) with OpenRouter's public `/api/v1/models`
+    (per-token prices, which are OpenRouter's and usually equal the
+    provider's) as a cross-check. Cached locally with source and date, a
+    bundled offline fallback, and manual overrides (contract rates).
+  * Refreshed at start when older than a day, plus a Refresh button; on
+    failure the last known data is kept and marked. The Settings list can
+    be filtered by provider (Anthropic, OpenAI, Google, DeepSeek; local =
+    price 0) and shows context, $/1M in/out and a "new" marker. Token/cost
+    estimates say "price unknown" rather than guess.
 * **Metadata defaults** for output files and edits: User (currently the
   login name; it is written into memoQ's `mq:modifyingusername`), Client,
   Project, Domain, Subject, plus custom fields. They are applied per format
