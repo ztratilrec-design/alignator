@@ -7,7 +7,7 @@ Status: **Phase 1 (editor)**. Alignator reads and writes `.mqxlz` files
 (byte-identical round trip) and runs deterministic alignment checks. It
 includes a **local alignment editor** with memoQ hotkeys, writes an HTML review
 report and estimates the token cost of an AI ("deep") check. The AI review and
-the re-aligner come next. See [docs/DESIGN.md](docs/DESIGN.md). The memoQ corpus file format is documented in [docs/MQXLZ_FORMAT.md](docs/MQXLZ_FORMAT.md).
+the re-aligner come next. See [docs/DESIGN.md](docs/DESIGN.md). The memoQ corpus file format is documented in [docs/MQXLZ_FORMAT.md](docs/MQXLZ_FORMAT.md); queued requests are in [docs/BACKLOG.md](docs/BACKLOG.md).
 
 ## Install
 
